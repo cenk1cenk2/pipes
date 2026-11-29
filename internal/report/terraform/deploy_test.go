@@ -103,7 +103,14 @@ var _ = ginkgo.Describe("Deploy report", func() {
 	source := func(job string) *Source {
 		return &Source{
 			Read: func(_ context.Context, _ *Task) (Report, error) {
-				return Report{Title: "Pulumi preview report"}, nil
+				return Report{
+					Title:  "Pulumi preview report",
+					Labels: Labels{Outputs: "Output properties"},
+					Actions: []Action{
+						{Action: "create", Resources: []Resource{{Name: "aws:s3/bucket:Bucket/logs", Changes: []Change{{Name: "bucket", Action: ChangeCreate, After: `"logs"`}}}}},
+						{Action: "delete", Resources: []Resource{{Name: "gitlab:index/project:Project/legacy", Detail: "retain on delete"}}},
+					},
+				}, nil
 			},
 			MergeRequest: gitlab.MergeRequestReportConfig{
 				Enabled:       true,
@@ -187,7 +194,7 @@ var _ = ginkgo.Describe("Deploy report", func() {
 			return src.Apply(context.Background(), fixtures.Task("apply"), func(_ context.Context) error { return err })
 		}
 
-		ginkgo.It("reports the deploy with the plan it applied", func() {
+		ginkgo.It("reports the deploy with the summary of the plan it applied", func() {
 			Expect(apply(source("deploy"), nil)).To(Succeed())
 
 			Expect(notes.bodies).To(HaveLen(1))
@@ -201,8 +208,46 @@ var _ = ginkgo.Describe("Deploy report", func() {
 					"| Deploy job | [`deploy`](https://gitlab.test/-/jobs/2) |\n" +
 					"| Pipeline | [pipeline #42](https://gitlab.test/-/pipelines/42) |\n" +
 					"| Commit | `abc` |\n" +
+					"\n### Summary\n\n" +
+					"| Action | Resources | Output properties |\n| --- | ---: | ---: |\n" +
+					"| `+ create` | 1 | 0 |\n" +
+					"| `- delete` | 1 | 0 |\n" +
+					"\nTotal planned actions: 2.\n\n" +
+					"- `+ create`: `aws:s3/bucket:Bucket/logs`\n" +
+					"- `- delete`: `gitlab:index/project:Project/legacy` (retain on delete)\n" +
 					"\n<!-- gitlab-pipes:mr-report:deploy:production:deploy -->",
 			))
+		})
+
+		// a Pulumi plan is compared against the stack state, which the apply changes.
+		ginkgo.It("reads the plan before it applies it", func() {
+			src := source("deploy")
+			applied := false
+			read := src.Read
+			src.Read = func(ctx context.Context, t *Task) (Report, error) {
+				Expect(applied).To(BeFalse())
+
+				return read(ctx, t)
+			}
+
+			Expect(src.Apply(context.Background(), fixtures.Task("apply"), func(_ context.Context) error {
+				applied = true
+
+				return nil
+			})).To(Succeed())
+			Expect(notes.bodies[5]).To(ContainSubstring("`aws:s3/bucket:Bucket/logs`"))
+		})
+
+		ginkgo.It("reports the deploy without its summary once the plan is not readable", func() {
+			src := source("deploy")
+			src.Read = func(_ context.Context, _ *Task) (Report, error) {
+				return Report{}, fmt.Errorf("no plan")
+			}
+
+			Expect(apply(src, nil)).To(Succeed())
+
+			Expect(notes.bodies[5]).To(ContainSubstring("| Status | Applied |\n"))
+			Expect(notes.bodies[5]).NotTo(ContainSubstring("### Summary"))
 		})
 
 		ginkgo.It("reports the failed deploy and fails with the apply", func() {

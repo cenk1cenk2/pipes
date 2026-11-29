@@ -298,21 +298,27 @@ func formatInline(value any) string {
 // output of the tools themselves.
 func Glyph(action string) string {
 	switch action {
-	case "create", "create-replacement", "create+forget":
+	case "create", "create-replacement":
 		return "+"
 	case "update", "update-replacement":
 		return "~"
-	case "delete", "delete-replaced", "discard", "discard-replaced", "remove-pending-replace":
+	case "delete", "delete-replaced":
 		return "-"
 	case "replace":
 		return "-/+"
+	case "create+forget":
+		return "+/."
+	case "forget+create":
+		return "./+"
 	case "import", "import-replacement":
 		return "="
 	case "read", "read-replacement", "refresh":
 		return "<="
 	case "move":
 		return ">"
-	case "forget":
+	// a step that only drops the resource from the state leaves it in the cloud, so it
+	// signs as a forget whichever tool plans it and never reads as a delete.
+	case "forget", "discard", "discard-replaced", "remove-pending-replace":
 		return "."
 	}
 

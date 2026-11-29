@@ -135,18 +135,14 @@ func MergeRequestReportTask(tl *TaskList, src *Source) *Task {
 				return err
 			}
 
-			body, err := RenderReport(report, DiffUnified)
+			config := src.MergeRequest
+			config.Identifier = src.identifier("")
+			config.LegacyIdentifiers = []string{src.Metadata.JobName}
+
+			body, err := RenderNote(report, config.Identifier, src.commit())
 			if err != nil {
 				return err
 			}
-
-			config := src.MergeRequest
-			config.Identifier = gitlab.ResolveReportIdentifier(
-				config.Identifier,
-				src.Metadata.JobName,
-				src.Discriminators()...,
-			)
-			config.LegacyIdentifiers = []string{src.Metadata.JobName}
 
 			notes, err := src.Notes(config)
 			if err != nil {

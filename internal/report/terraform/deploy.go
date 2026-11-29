@@ -65,7 +65,7 @@ func DeployReportTask(tl *TaskList, src *Source) *Task {
 				return err
 			}
 
-			body, err := RenderReport(report, DiffUnified)
+			body, err := RenderNote(report, src.identifier(":deploy-planned"), src.commit())
 			if err != nil {
 				return err
 			}
@@ -75,16 +75,23 @@ func DeployReportTask(tl *TaskList, src *Source) *Task {
 }
 
 // Apply runs the apply of the plan the default branch saved, and then tells the merge
-// requests merged into the commit whether it went through. A deploy is never failed by
-// its report.
+// requests merged into the commit whether it went through and which resources it
+// touched. A deploy is never failed by its report.
 func (s *Source) Apply(ctx context.Context, t *Task, apply func(context.Context) error) error {
-	applied := apply(ctx)
-
 	if !s.deploying() {
-		return applied
+		return apply(ctx)
 	}
 
-	err := func() error {
+	// read before the apply, since the stack state it changes is what the plan of a
+	// Pulumi stack is compared against.
+	brief, err := s.brief(ctx, t)
+	if err != nil {
+		t.Log.Warn(fmt.Sprintf("Reporting the deploy without its summary, since the plan is not readable: %s", err))
+	}
+
+	applied := apply(ctx)
+
+	err = func() error {
 		mergeRequests, err := s.mergeRequests()
 		if err != nil {
 			return err
@@ -100,9 +107,14 @@ func (s *Source) Apply(ctx context.Context, t *Task, apply func(context.Context)
 			outcome, status = "failed", "Failed, so the plan may be applied only in part"
 		}
 
-		body, err := s.deployTable(outcome, status, s.other(plan), s.job())
+		table, err := s.deployTable(outcome, status, s.other(plan), s.job())
 		if err != nil {
 			return err
+		}
+
+		body := table
+		if brief != "" {
+			body += "\n" + brief
 		}
 
 		// a retried deploy replaces the outcome of the one before it.
@@ -113,6 +125,15 @@ func (s *Source) Apply(ctx context.Context, t *Task, apply func(context.Context)
 	}
 
 	return applied
+}
+
+func (s *Source) brief(ctx context.Context, t *Task) (string, error) {
+	report, err := s.read(ctx, t)
+	if err != nil {
+		return "", err
+	}
+
+	return RenderBrief(report)
 }
 
 func (s *Source) deploying() bool {
@@ -188,7 +209,7 @@ func (s *Source) announce(ctx context.Context, t *Task, mergeRequests gitlab.Mer
 	for _, mergeRequest := range merged {
 		note := config
 		note.MergeRequestIid = mergeRequest.IID
-		note.Identifier = gitlab.ResolveReportIdentifier(config.Identifier, s.Metadata.JobName, s.Discriminators()...) + suffix
+		note.Identifier = s.identifier(suffix)
 
 		notes, err := s.Notes(note)
 		if err != nil {
@@ -215,13 +236,22 @@ func (s *Source) deployTable(outcome string, status string, planJob string, depl
 		Target:    s.Metadata.Target,
 		PlanJob:   planJob,
 		DeployJob: deployJob,
-		Commit:    cmp.Or(s.Metadata.CommitShortSha, s.Metadata.CommitSha),
+		Commit:    s.commit(),
 	}
 	if s.Metadata.PipelineId != "" || s.Metadata.PipelineUrl != "" {
 		view.Pipeline = s.pipeline()
 	}
 
 	return InlineTemplate(deployTemplate, view, template.FuncMap{"cell": cell})
+}
+
+// The note the report goes into, which is one per merge request for each identifier.
+func (s *Source) identifier(suffix string) string {
+	return gitlab.ResolveReportIdentifier(s.MergeRequest.Identifier, s.Metadata.JobName, s.Discriminators()...) + suffix
+}
+
+func (s *Source) commit() string {
+	return cmp.Or(s.Metadata.CommitShortSha, s.Metadata.CommitSha)
 }
 
 func (s *Source) job() string {

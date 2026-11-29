@@ -16,6 +16,8 @@ var diffGlyphs = []struct {
 	token chroma.TokenType
 }{
 	{"-/+", chroma.GenericStrong},
+	{"+/.", chroma.GenericStrong},
+	{"./+", chroma.GenericStrong},
 	{"<=", chroma.Keyword},
 	{"+", chroma.GenericInserted},
 	{"=", chroma.GenericEmph},

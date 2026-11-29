@@ -202,7 +202,7 @@ var _ = Describe("Plan diff lexer", func() {
 	// the line a resource diff opens with names its operation, and is the only place
 	// the job log can color it.
 	It("colors every operation apart, a replacement in bold", func() {
-		body := render("+ create", "~ update", "- delete", "-/+ replace", "= import", "> move", "<= read", ". forget")
+		body := render("+ create", "~ update", "- delete", "-/+ replace", "= import", "> move", "<= read", ". forget", "+/. create+forget", "./+ forget+create")
 
 		colors := map[string]string{}
 		for line := range strings.SplitSeq(body, "\n") {
@@ -216,6 +216,9 @@ var _ = Describe("Plan diff lexer", func() {
 			seen[colors[operation]] = operation
 		}
 		Expect(colors["-/+ replace"]).To(ContainSubstring("\x1b[1m"))
+
+		Expect(colors["+/. create+forget"]).To(Equal(colors["-/+ replace"]))
+		Expect(colors["./+ forget+create"]).To(Equal(colors["-/+ replace"]))
 	})
 
 	It("colors the old and the new value of an update apart", func() {

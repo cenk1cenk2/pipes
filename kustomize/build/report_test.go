@@ -178,9 +178,9 @@ var _ = Describe("merge request report", func() {
 		Expect(body).To(ContainSubstring("| `fresh` | 1 | 0 | 0 |"))
 		Expect(body).To(ContainSubstring("| `same` | 0 | 0 | 0 |"))
 		Expect(body).To(ContainSubstring("4 manifest(s) changed."))
-		Expect(body).To(ContainSubstring("\n`app/apps/ConfigMap.core/kept.yaml`\n\n```diff\n@@"))
+		Expect(body).To(ContainSubstring("\n<details open>\n<summary><code>app/apps/ConfigMap.core/kept.yaml</code></summary>\n\n```diff\n@@"))
 		Expect(body).To(ContainSubstring("-  value: before\n+  value: after\n"))
-		Expect(body).To(ContainSubstring("\n`app/apps/ConfigMap.core/removed.yaml`\n\n```diff\ndeleted file mode"))
+		Expect(body).To(ContainSubstring("\n<details open>\n<summary><code>app/apps/ConfigMap.core/removed.yaml</code></summary>\n\n```diff\ndeleted file mode"))
 		Expect(body).NotTo(ContainSubstring("same.yaml"))
 		Expect(body).To(ContainSubstring("<!-- gitlab-pipes:mr-report:kustomize:"))
 

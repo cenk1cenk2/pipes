@@ -6,6 +6,8 @@ package terraform
 import (
 	"cmp"
 	_ "embed"
+	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"text/template"
@@ -77,6 +79,8 @@ var propertyChangeActions = []string{
 	"update",
 	"update-replacement",
 	"replace",
+	"create+forget",
+	"forget+create",
 	"create-replacement",
 	"delete-replaced",
 }
@@ -145,6 +149,8 @@ type (
 	reportView struct {
 		Report
 		Actions []actionView
+		// leaves only the summary, for a note that tells what a deploy went through.
+		Brief bool
 	}
 
 	actionView struct {
@@ -159,11 +165,45 @@ type (
 		Resource
 		Diff  string
 		Fence string
+		// names the resource's section, which the summary links to.
+		Anchor string
 	}
 )
 
 func RenderReport(report Report, layout DiffLayout) (string, error) {
-	body, err := InlineTemplate(reportTemplate, newReportView(report, layout), template.FuncMap{"cell": cell})
+	return renderReport(newReportView(report, layout))
+}
+
+// RenderNote writes the report for a merge request note, where every resource in the
+// summary links to its section. GitLab strips every id from a note but keeps the name
+// of a link, so a link names the section, after the note and the commit it was planned
+// on, since the other report notes on the merge request render the same resources.
+func RenderNote(report Report, note string, commit string) (string, error) {
+	view := newReportView(report, DiffUnified)
+
+	prefix := anchor(strings.Join([]string{"pipes", note, commit}, "-"))
+	index := 0
+	for _, action := range view.Actions {
+		for i := range action.Resources {
+			index++
+			action.Resources[i].Anchor = fmt.Sprintf("%s-%s-%d", prefix, anchor(action.Action), index)
+		}
+	}
+
+	return renderReport(view)
+}
+
+// RenderBrief writes the summary of the report alone, which names every resource with
+// its action but none of its changes.
+func RenderBrief(report Report) (string, error) {
+	view := newReportView(report, DiffUnified)
+	view.Brief = true
+
+	return renderReport(view)
+}
+
+func renderReport(view reportView) (string, error) {
+	body, err := InlineTemplate(reportTemplate, view, template.FuncMap{"cell": cell})
 	if err != nil {
 		return "", err
 	}
@@ -221,6 +261,14 @@ func newResourceViews(resources []Resource, layout DiffLayout) []resourceView {
 	}
 
 	return views
+}
+
+var anchorDisallowed = regexp.MustCompile(`[^a-z0-9]+`)
+
+// An anchor reads the same in the link and the name it points at, which only holds
+// for characters a URL fragment leaves alone.
+func anchor(value string) string {
+	return strings.Trim(anchorDisallowed.ReplaceAllString(strings.ToLower(value), "-"), "-")
 }
 
 // A pipe in a value would end its table cell early and shift the rest of the row; an

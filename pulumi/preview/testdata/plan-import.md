@@ -21,6 +21,10 @@ This report carries the plan metadata, the action planned for every resource wit
 
 Total planned actions: 4.
 
+- `+ create`: `pulumi-nodejs:dynamic/gitlab:ResourceGroup/resource-group-12-9544a30e`
+- `= import`: `gitlab:index/project:Project/project-11`, `gitlab:index/project:Project/project-12`
+- `~ update`: `gitlab:index/project:Project/project-11`
+
 ### Resources
 
 #### `+ create` (1)
