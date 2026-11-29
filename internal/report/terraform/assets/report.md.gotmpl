@@ -15,7 +15,7 @@ Total planned actions: {{ .Total }}.
 {{- if .HasResources }}
 {{ range .Actions }}
 {{- if .Resources }}
-- `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }}: {{ range $index, $resource := .Resources }}{{ if $index }}, {{ end }}`{{ $resource.Name }}`{{ if $resource.PreviousName }} (moved from `{{ $resource.PreviousName }}`){{ end }}{{ if $resource.Detail }} ({{ $resource.Detail }}){{ end }}{{ end }}
+- `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }}: {{ range $index, $resource := .Resources }}{{ if $index }}, {{ end }}{{ if $resource.Anchor }}[`{{ $resource.Name }}`](#{{ $resource.Anchor }}){{ else }}`{{ $resource.Name }}`{{ end }}{{ if $resource.PreviousName }} (moved from `{{ $resource.PreviousName }}`){{ end }}{{ if $resource.Detail }} ({{ $resource.Detail }}){{ end }}{{ end }}
 {{- end }}
 {{- end }}
 {{- end }}
@@ -81,7 +81,7 @@ This report carries the plan metadata, the action planned for every resource wit
 {{- range .Resources }}
 
 <details open>
-<summary><code>{{ $action.Glyph | html }} {{ $action.Action }}</code> {{ template "resource" . }}</summary>
+<summary>{{ if .Anchor }}<a name="{{ .Anchor }}"></a>{{ end }}<code>{{ $action.Glyph | html }} {{ $action.Action }}</code> {{ template "resource" . }}</summary>
 
 {{ .Fence }}diff
 {{ $action.Glyph }} {{ $action.Action }}

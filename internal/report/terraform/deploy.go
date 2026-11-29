@@ -65,7 +65,7 @@ func DeployReportTask(tl *TaskList, src *Source) *Task {
 				return err
 			}
 
-			body, err := RenderReport(report, DiffUnified)
+			body, err := RenderNote(report, src.identifier(":deploy-planned"), src.commit())
 			if err != nil {
 				return err
 			}
@@ -209,7 +209,7 @@ func (s *Source) announce(ctx context.Context, t *Task, mergeRequests gitlab.Mer
 	for _, mergeRequest := range merged {
 		note := config
 		note.MergeRequestIid = mergeRequest.IID
-		note.Identifier = gitlab.ResolveReportIdentifier(config.Identifier, s.Metadata.JobName, s.Discriminators()...) + suffix
+		note.Identifier = s.identifier(suffix)
 
 		notes, err := s.Notes(note)
 		if err != nil {
@@ -236,13 +236,22 @@ func (s *Source) deployTable(outcome string, status string, planJob string, depl
 		Target:    s.Metadata.Target,
 		PlanJob:   planJob,
 		DeployJob: deployJob,
-		Commit:    cmp.Or(s.Metadata.CommitShortSha, s.Metadata.CommitSha),
+		Commit:    s.commit(),
 	}
 	if s.Metadata.PipelineId != "" || s.Metadata.PipelineUrl != "" {
 		view.Pipeline = s.pipeline()
 	}
 
 	return InlineTemplate(deployTemplate, view, template.FuncMap{"cell": cell})
+}
+
+// The note the report goes into, which is one per merge request for each identifier.
+func (s *Source) identifier(suffix string) string {
+	return gitlab.ResolveReportIdentifier(s.MergeRequest.Identifier, s.Metadata.JobName, s.Discriminators()...) + suffix
+}
+
+func (s *Source) commit() string {
+	return cmp.Or(s.Metadata.CommitShortSha, s.Metadata.CommitSha)
 }
 
 func (s *Source) job() string {

@@ -484,4 +484,47 @@ No attribute changes.
 ` + "```" + `
 `)))
 	})
+
+	It("links every resource of a note summary to its section, under a name no other note shares", func() {
+		report := terraform.Report{
+			Title: "Example report",
+			Actions: []terraform.Action{
+				{Action: "create", Resources: []terraform.Resource{{Name: "aws_s3_bucket.logs"}, {Name: "aws_s3_bucket.assets"}}},
+				{Action: "create+forget", Resources: []terraform.Resource{{
+					Name:    "aws_db_instance.main",
+					Changes: []terraform.Change{{Name: "engine_version", Action: terraform.ChangeUpdate, Before: `"15"`, After: `"16"`}},
+				}}},
+			},
+		}
+
+		plan, err := terraform.RenderNote(report, "tf-plan:production", "d313b40")
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(plan).To(ContainSubstring("- `+ create`: " +
+			"[`aws_s3_bucket.logs`](#pipes-tf-plan-production-d313b40-create-1), " +
+			"[`aws_s3_bucket.assets`](#pipes-tf-plan-production-d313b40-create-2)\n"))
+		Expect(plan).To(ContainSubstring("- `+/. create+forget`: [`aws_db_instance.main`](#pipes-tf-plan-production-d313b40-create-forget-3)\n"))
+		for _, name := range []string{"create-1", "create-2", "create-forget-3"} {
+			Expect(strings.Count(plan, `<a name="pipes-tf-plan-production-d313b40-`+name+`"></a>`)).To(Equal(1), name)
+		}
+		Expect(plan).To(ContainSubstring(`<summary><a name="pipes-tf-plan-production-d313b40-create-1"></a><code>+ create</code> <code>aws_s3_bucket.logs</code></summary>`))
+
+		// a merge request carries the plan of its own pipeline and that of the default
+		// branch, which a fast-forward merge plans on the same commit.
+		deploy, err := terraform.RenderNote(report, "tf-plan:production:deploy-planned", "d313b40")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(deploy).To(ContainSubstring(`<a name="pipes-tf-plan-production-deploy-planned-d313b40-create-1"></a>`))
+		Expect(deploy).NotTo(ContainSubstring(`name="pipes-tf-plan-production-d313b40-`))
+	})
+
+	It("leaves the job log copy without links", func() {
+		body, err := terraform.RenderReport(terraform.Report{
+			Title:   "Example report",
+			Actions: []terraform.Action{{Action: "create", Resources: []terraform.Resource{{Name: "aws_s3_bucket.logs"}}}},
+		}, terraform.DiffPlan)
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(body).To(ContainSubstring("- `+ create`: `aws_s3_bucket.logs`\n"))
+		Expect(body).NotTo(ContainSubstring("<a name="))
+	})
 })
