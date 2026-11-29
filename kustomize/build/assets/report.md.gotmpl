@@ -29,10 +29,13 @@ No changes.
 {{ else }}
 {{ .Files.Count }} manifest(s) changed.
 {{ range .Files.Files }}
-`{{ .Name }}`
+<details open>
+<summary><code>{{ .Name | html }}</code></summary>
 
 {{ .Fence }}diff
 {{ .Diff }}{{ .Fence }}
+
+</details>
 {{ end }}
 {{- if .Files.More }}
 {{ .Files.More }} more manifest(s) are not shown.
