@@ -20,6 +20,9 @@ This report carries the plan metadata, the action planned for every resource wit
 
 Total planned actions: 2.
 
+- `+ create`: `aws:s3/bucket:Bucket/logs`
+- `~ update`: `kubernetes:core/v1:ConfigMap/settings`
+
 ### Resources
 
 #### `+ create` (1)

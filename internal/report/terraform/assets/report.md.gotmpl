@@ -1,6 +1,31 @@
 {{- define "resource" -}}
 <code>{{ .Name | html }}</code>{{ if .Id }} (<code>{{ .Id | html }}</code>){{ end }}{{ if .PreviousName }} (moved from <code>{{ .PreviousName | html }}</code>){{ end }}{{ if .Detail }} ({{ .Detail | html }}){{ end }}
 {{- end -}}
+{{- define "summary" -}}
+### Summary
+
+{{ if .Actions -}}
+| Action | Resources | {{ .Labels.Outputs }} |
+| --- | ---: | ---: |
+{{- range .Actions }}
+| `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }} | {{ len .Resources }} | {{ len .Outputs }} |
+{{- end }}
+
+Total planned actions: {{ .Total }}.
+{{- if .HasResources }}
+{{ range .Actions }}
+{{- if .Resources }}
+- `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }}: {{ range $index, $resource := .Resources }}{{ if $index }}, {{ end }}`{{ $resource.Name }}`{{ if $resource.PreviousName }} (moved from `{{ $resource.PreviousName }}`){{ end }}{{ if $resource.Detail }} ({{ $resource.Detail }}){{ end }}{{ end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- else -}}
+No changes detected.
+{{- end }}
+{{- end -}}
+{{- if .Brief -}}
+{{ template "summary" . }}
+{{- else -}}
 ## {{ .Title }}
 
 This report carries the plan metadata, the action planned for every resource with the attribute values the plan proposes for it, and the names of the outputs that change. Values the tool marks as sensitive or secret are redacted, values only known after apply are marked as such, and output values are not included.
@@ -43,19 +68,7 @@ This report carries the plan metadata, the action planned for every resource wit
 {{- end }}
 {{- end }}
 
-### Summary
-
-{{ if .Actions -}}
-| Action | Resources | {{ .Labels.Outputs }} |
-| --- | ---: | ---: |
-{{- range .Actions }}
-| `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }} | {{ len .Resources }} | {{ len .Outputs }} |
-{{- end }}
-
-Total planned actions: {{ .Total }}.
-{{- else -}}
-No changes detected.
-{{- end }}
+{{ template "summary" . }}
 
 {{- if .HasResources }}
 
@@ -92,6 +105,7 @@ No changes detected.
 
 {{- range .Outputs }}
 - `{{ .Name }}`{{ if .Fields }}: {{ range $index, $field := .Fields }}{{ if $index }}, {{ end }}`{{ $field }}`{{ end }}{{ end }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

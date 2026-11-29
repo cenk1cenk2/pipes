@@ -23,6 +23,11 @@ This report carries the plan metadata, the action planned for every resource wit
 
 Total planned actions: 6.
 
+- `~ update`: `aws_instance.web`
+- `- delete`: `aws_eip.ip[2]` (because index [2] is out of range for count), `aws_instance.web` (deposed object 00000001), `aws_sqs_queue.jobs` (moved from `aws_sqs_queue.legacy_jobs`) (because aws_sqs_queue.legacy_jobs was moved to aws_sqs_queue.jobs, which is not in configuration)
+- `-/+ replace` without property changes: `aws_db_instance.main` (create before destroy, tainted)
+- `> move`: `aws_sqs_queue.jobs` (moved from `aws_sqs_queue.legacy_jobs`) (because aws_sqs_queue.legacy_jobs was moved to aws_sqs_queue.jobs, which is not in configuration)
+
 ### Resources
 
 #### `~ update` (1)

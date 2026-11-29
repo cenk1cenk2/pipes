@@ -23,6 +23,11 @@ This report carries the plan metadata, the action planned for every resource wit
 
 Total planned actions: 6.
 
+- `-/+ replace`: `gitlab:index/branchProtection:BranchProtection/branch-protection-265` (delete before create, retain on delete)
+- `+ create-replacement`: `gitlab:index/branchProtection:BranchProtection/branch-protection-265` (delete before create, retain on delete)
+- `- delete-replaced`: `gitlab:index/branchProtection:BranchProtection/branch-protection-265` (delete before create, retain on delete)
+- `- delete`: `gitlab:index/project:Project/project-265` (retain on delete), `gitlab:index/projectHook:ProjectHook/linear-265`, `gitlab:index/tagProtection:TagProtection/tag-protection-265` (retain on delete)
+
 ### Resources
 
 #### `-/+ replace` (1)

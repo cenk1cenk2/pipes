@@ -22,6 +22,10 @@ This report carries the plan metadata, the action planned for every resource wit
 
 Total planned actions: 3.
 
+- `-/+ replace`: `aws:lambda/function:Function/worker` (create before delete)
+- `+ create-replacement`: `aws:lambda/function:Function/worker` (create before delete)
+- `- delete-replaced`: `aws:lambda/function:Function/worker` (create before delete)
+
 ### Resources
 
 #### `-/+ replace` (1)

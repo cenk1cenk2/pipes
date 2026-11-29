@@ -25,6 +25,12 @@ This report carries the plan metadata, the action planned for every resource wit
 
 Total planned actions: 5.
 
+- `+ create`: `aws_s3_bucket.logs`
+- `~ update`: `aws_instance.web`
+- `-/+ replace`: `aws_db_instance.main` (destroy before create)
+- `> move`: `aws_sqs_queue.jobs` (moved from `aws_sqs_queue.legacy_jobs`)
+- `<= read`: `data.aws_caller_identity.current`
+
 ### Resources
 
 #### `+ create` (1)

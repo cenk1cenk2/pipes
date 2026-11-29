@@ -147,6 +147,8 @@ type (
 	reportView struct {
 		Report
 		Actions []actionView
+		// leaves only the summary, for a note that tells what a deploy went through.
+		Brief bool
 	}
 
 	actionView struct {
@@ -165,7 +167,20 @@ type (
 )
 
 func RenderReport(report Report, layout DiffLayout) (string, error) {
-	body, err := InlineTemplate(reportTemplate, newReportView(report, layout), template.FuncMap{"cell": cell})
+	return renderReport(newReportView(report, layout))
+}
+
+// RenderBrief writes the summary of the report alone, which names every resource with
+// its action but none of its changes.
+func RenderBrief(report Report) (string, error) {
+	view := newReportView(report, DiffUnified)
+	view.Brief = true
+
+	return renderReport(view)
+}
+
+func renderReport(view reportView) (string, error) {
+	body, err := InlineTemplate(reportTemplate, view, template.FuncMap{"cell": cell})
 	if err != nil {
 		return "", err
 	}
