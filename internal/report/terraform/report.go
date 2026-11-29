@@ -77,6 +77,8 @@ var propertyChangeActions = []string{
 	"update",
 	"update-replacement",
 	"replace",
+	"create+forget",
+	"forget+create",
 	"create-replacement",
 	"delete-replaced",
 }

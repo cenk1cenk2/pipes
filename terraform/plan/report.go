@@ -23,6 +23,8 @@ var mergeRequestReportActionOrder = []string{
 	"update",
 	"delete",
 	"replace",
+	"create+forget",
+	"forget+create",
 	"move",
 	"read",
 	"import",

@@ -238,6 +238,8 @@ var _ = Describe("Terraform merge request report", func() {
 			[]string{"replace"}, "create before destroy", terraform.Summary{Create: 1, Delete: 1}),
 		Entry("a replacement that forgets the prior object", `"change": {"actions": ["create", "forget"]}`,
 			[]string{"create+forget"}, "", terraform.Summary{Create: 1}),
+		Entry("a replacement that forgets the prior object first", `"change": {"actions": ["forget", "create"]}`,
+			[]string{"forget+create"}, "", terraform.Summary{Create: 1}),
 		Entry("an import", `"change": {"actions": ["no-op"], "importing": {"id": "i-123"}}`,
 			[]string{"import"}, "imported from i-123", terraform.Summary{}),
 		Entry("an import by identity", `"change": {"actions": ["no-op"], "importing": {"identity": {"id": "i-123"}}}`,
