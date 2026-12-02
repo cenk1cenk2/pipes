@@ -3,7 +3,7 @@ module gitlab.kilic.dev/devops/pipes/template
 go 1.27.0
 
 require (
-	github.com/cenk1cenk2/plumber/v7 v7.2.12
+	github.com/cenk1cenk2/plumber/v7 v7.2.13
 	github.com/urfave/cli/v3 v3.14.0
 )
 
