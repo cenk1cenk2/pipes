@@ -302,8 +302,8 @@ packages:
       smol-toml:
         optional: true
 
-  '@visulima/fs@7.0.1':
-    resolution: {integrity: sha512-lq+QZdatF55+O7DAmep48ofgE3+k9zVndXXHTlU1sz1Ps2RG1lw5+aPcG+1ty18mjy32lOMAzVk4qk1/Ygg0JQ==}
+  '@visulima/fs@7.0.3':
+    resolution: {integrity: sha512-G6g1xPiLenilFA5npS9HhY58yVI9wFNCiCNlnjmU73+/K9gH5GuDRNNEz4vIa1bqHjl8hm4EX90KBlo2k6eyXw==}
     engines: {node: ^22.14.0 || >=24.10.0}
     os: [darwin, linux, win32]
     peerDependencies:
@@ -339,8 +339,8 @@ packages:
     engines: {node: ^22.14.0 || >=24.10.0}
     os: [darwin, linux, win32]
 
-  '@visulima/path@5.0.0':
-    resolution: {integrity: sha512-4OBtMLJYmAWPHMxqpC2yijvdq1DLyX8aiG5H/qQLBHaeh7H2vCDGamXGA3hi9zvcA7NULAXpgLjQIHHgt5p1eQ==}
+  '@visulima/path@5.0.1':
+    resolution: {integrity: sha512-SkjjMmf3gwWuFrNZH/WEwxJ/WrlU3R2R9lRuRO4eDqHo6bXqM6OYakK2VNocLM5i3RkSwNMs/VZKg5F5RwnJZg==}
     engines: {node: ^22.14.0 || >=24.10.0}
     os: [darwin, linux, win32]
 
@@ -888,8 +888,8 @@ packages:
     resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
     hasBin: true
 
-  js-yaml@5.5.1:
-    resolution: {integrity: sha512-yGfcrUmqLe9gF2XWYmoS05HHltnn8w+OW/F7EYBUXXTnqTRjOcliEcSQ/K4joI5ioKhwkAemxHAnxMNuwT5JLg==}
+  js-yaml@5.6.0:
+    resolution: {integrity: sha512-fF1WnlbTX3gxmLf3gjj8qXnXFVMA1E7UcYQeUhI+FwyvAVE5kxaGqJWBIqBVyyxItIGfo3wU3xRzBJxR6iSG1g==}
     hasBin: true
 
   json-parse-better-errors@1.0.2:
@@ -1711,7 +1711,7 @@ snapshots:
   '@anolilab/multi-semantic-release@4.6.4(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
       '@semrel-extra/topo': 1.14.2
-      '@visulima/fs': 7.0.1(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
+      '@visulima/fs': 7.0.3(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
       '@visulima/path': 3.1.0
       cosmiconfig: 10.0.1
       debug: 4.4.3(supports-color@7.2.0)
@@ -1744,7 +1744,7 @@ snapshots:
       '@actions/core': 3.0.1
       '@anolilab/rc': 4.0.9
       '@semantic-release/error': 4.0.0
-      '@visulima/fs': 7.0.1(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
+      '@visulima/fs': 7.0.3(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
       '@visulima/package': 5.0.43(ini@7.0.0)
       '@visulima/path': 3.1.0
       debug: 4.4.3(supports-color@7.2.0)
@@ -2123,9 +2123,9 @@ snapshots:
       ini: 7.0.0
       json5: 2.2.3
 
-  '@visulima/fs@7.0.1(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)':
+  '@visulima/fs@7.0.3(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)':
     dependencies:
-      '@visulima/path': 5.0.0
+      '@visulima/path': 5.0.1
     optionalDependencies:
       '@visulima/yaml': 2.0.0
       ini: 7.0.0
@@ -2148,7 +2148,7 @@ snapshots:
 
   '@visulima/path@4.0.0': {}
 
-  '@visulima/path@5.0.0': {}
+  '@visulima/path@5.0.1': {}
 
   '@visulima/yaml@1.0.0': {}
 
@@ -2343,7 +2343,7 @@ snapshots:
   cosmiconfig@10.0.1:
     dependencies:
       env-paths: 2.2.1
-      js-yaml: 5.5.1
+      js-yaml: 5.6.0
 
   cross-spawn@7.1.2:
     dependencies:
@@ -2681,7 +2681,7 @@ snapshots:
     dependencies:
       argparse: 2.0.1
 
-  js-yaml@5.5.1:
+  js-yaml@5.6.0:
     dependencies:
       argparse: 3.0.4
 
