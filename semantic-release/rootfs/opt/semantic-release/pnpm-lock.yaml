@@ -12,7 +12,7 @@ importers:
         specifier: ^4.6.3
         version: 4.6.4(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)
       '@cenk1cenk2/semantic-release-config':
-        specifier: ^6.2.0
+        specifier: ^6.2.1
         version: 6.2.1(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)
       '@semantic-release/changelog':
         specifier: ^7.0.0
