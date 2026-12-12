@@ -1,0 +1,30 @@
+---
+include:
+  - local: .gitlab-ci.trigger.yml
+    inputs:
+      name: rust
+      dir: rust
+      container-matrix:
+        - CONTAINER_IMAGE_BUILD_ARGS: |-
+            RUST_VERSION: '{{ env "RUST_VERSION" }}'
+          CONTAINER_IMAGE_TAGS: |-
+            {{ env "RUST_VERSION" }}
+          CONTAINER_IMAGE_TAGS_TEMPLATE: |-
+            - match: ^[^@]+@(.+)$
+              template: '{{ env "RUST_VERSION" }}-v{{ index $ 1 }}'
+          RUST_VERSION:
+            - "1.99"
+            - "1.99-alpine"
+            - "1.100"
+        - CONTAINER_IMAGE_BUILD_ARGS: |-
+            RUST_VERSION: '{{ env "RUST_VERSION" }}'
+          CONTAINER_IMAGE_TAGS: |-
+            {{ env "RUST_VERSION" }}
+          CONTAINER_IMAGE_TAGS_TEMPLATE: |-
+            - match: ^[^@]+@(.+)$
+              template: '{{ env "RUST_VERSION" }}-v{{ index $ 1 }}'
+          CONTAINER_IMAGE_TAGS_AS_LATEST: |-
+            - ^tags/rust@
+            - ^heads/main$
+          RUST_VERSION:
+            - 1.100-alpine

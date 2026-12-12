@@ -1,0 +1,106 @@
+package build
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	. "github.com/cenk1cenk2/plumber/v7"
+	"github.com/cenk1cenk2/plumber/v7/tests"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+	"github.com/urfave/cli/v3"
+
+	"gitlab.kilic.dev/devops/pipes/rust/setup"
+	"gitlab.kilic.dev/devops/pipes/tests/fixtures"
+)
+
+var _ = Describe("Rust build", func() {
+	var target string
+
+	messages := func(target string) string {
+		GinkgoHelper()
+
+		lines := []string{
+			`{"reason":"compiler-artifact","target":{"kind":["lib"],"name":"contracts"},"executable":null}`,
+			fmt.Sprintf(`{"reason":"compiler-artifact","target":{"kind":["bin"],"name":"web"},"executable":%q}`, filepath.Join(target, "release", "web")),
+			fmt.Sprintf(`{"reason":"compiler-artifact","target":{"kind":["test"],"name":"web"},"executable":%q}`, filepath.Join(target, "release", "deps", "web-0123456789abcdef")),
+			`{"reason":"build-finished","success":true}`,
+		}
+
+		return strings.Join(lines, "\n") + "\n"
+	}
+
+	run := func(runner *tests.TestingCommandRunner, pipe Pipe) error {
+		GinkgoHelper()
+
+		*P = pipe
+		*C = Ctx{}
+		*setup.C = setup.Ctx{Cwd: GinkgoT().TempDir(), Env: map[string]string{"CARGO_TARGET_DIR": target}}
+
+		return fixtures.Cli(runner, tests.TaskListCli{
+			AppName:     "pipe-rust",
+			CommandName: "build",
+			TaskLists: []tests.TaskListFactory{
+				func(p *Plumber, _ *cli.Command) *TaskList {
+					tl := &TaskList{}
+
+					return tl.New(p).
+						SetRuntimeDepth(3).
+						Set(func(tl *TaskList) Job {
+							return JobSequence(build(tl).Job(), output(tl).Job())
+						})
+				},
+			},
+		}).Run()
+	}
+
+	BeforeEach(func() {
+		target = GinkgoT().TempDir()
+
+		for _, file := range []string{filepath.Join("release", "web"), filepath.Join("release", "deps", "web-0123456789abcdef")} {
+			Expect(os.MkdirAll(filepath.Dir(filepath.Join(target, file)), 0o755)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(target, file), []byte(file), 0o755)).To(Succeed())
+		}
+	})
+
+	It("builds the selected binaries with the profile", func() {
+		runner := fixtures.Runner(tests.TestingCommandResponse{Name: "cargo", Stdout: messages(target)})
+
+		Expect(run(runner, Pipe{Profile: "release", Packages: []string{"web"}, Binaries: []string{"web"}, Args: "--locked", Output: "dist"})).To(Succeed())
+
+		invocation, ok := runner.LastInvocation()
+		Expect(ok).To(BeTrue())
+		Expect(invocation.Name).To(Equal("cargo"))
+		Expect(invocation.Args).To(Equal([]string{"build", "--profile", "release", "--message-format=json-render-diagnostics", "--package", "web", "--bin", "web", "--locked"}))
+		Expect(invocation.Dir).To(Equal(setup.C.Cwd))
+	})
+
+	It("copies only the binaries into the output directory of the project", func() {
+		runner := fixtures.Runner(tests.TestingCommandResponse{Name: "cargo", Stdout: messages(target)})
+
+		Expect(run(runner, Pipe{Profile: "release", Output: "dist"})).To(Succeed())
+
+		entries, err := os.ReadDir(filepath.Join(setup.C.Cwd, "dist"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(entries).To(HaveLen(1))
+		Expect(entries[0].Name()).To(Equal("web"))
+
+		info, err := entries[0].Info()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(info.Mode().Perm() & 0o111).NotTo(BeZero())
+
+		contents, err := os.ReadFile(filepath.Join(setup.C.Cwd, "dist", "web"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(contents)).To(Equal(filepath.Join("release", "web")))
+	})
+
+	It("fails a build that produces no binary", func() {
+		runner := fixtures.Runner(tests.TestingCommandResponse{Name: "cargo", Stdout: `{"reason":"build-finished","success":true}` + "\n"})
+
+		Expect(run(runner, Pipe{Profile: "release", Output: "dist"})).NotTo(Succeed())
+
+		Expect(filepath.Join(setup.C.Cwd, "dist")).NotTo(BeADirectory())
+	})
+})
