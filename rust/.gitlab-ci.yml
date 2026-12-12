@@ -15,7 +15,7 @@ include:
           RUST_VERSION:
             - "1.99"
             - "1.99-alpine"
-            - "1.100"
+            - "1.100-alpine"
         - CONTAINER_IMAGE_BUILD_ARGS: |-
             RUST_VERSION: '{{ env "RUST_VERSION" }}'
           CONTAINER_IMAGE_TAGS: |-
@@ -27,4 +27,4 @@ include:
             - ^tags/rust@
             - ^heads/main$
           RUST_VERSION:
-            - 1.100-alpine
+            - "1.100"

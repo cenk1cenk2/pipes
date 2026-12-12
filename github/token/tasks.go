@@ -20,7 +20,7 @@ import (
 func mint(tl *TaskList) *Task {
 	return tl.CreateTask("mint").
 		Set(func(ctx context.Context, t *Task) error {
-			t.Log.Info(fmt.Sprintf("Minting installation token for app: %s > %s", P.App.Id, P.App.InstallationId))
+			t.Log.Info(fmt.Sprintf("Minting installation token for app: %s", P.App.Id))
 
 			token, err := P.App.Mint(ctx, t.Plumber, C.Client, client.TokenRequest{
 				Repositories: P.Token.Repositories,

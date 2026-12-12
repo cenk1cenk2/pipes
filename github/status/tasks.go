@@ -21,7 +21,7 @@ func authenticate(tl *TaskList) *Task {
 				return nil
 			}
 
-			t.Log.Info(fmt.Sprintf("Minting installation token for app: %s > %s", P.App.Id, P.App.InstallationId))
+			t.Log.Info(fmt.Sprintf("Minting installation token for app: %s", P.App.Id))
 
 			token, err := P.App.Mint(ctx, t.Plumber, C.Client, client.TokenRequest{
 				Repositories: []string{C.Repository},

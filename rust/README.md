@@ -118,7 +118,8 @@ Run the tests of the project with cargo or nextest.
 
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
-| `$RUST_TEST_RUNNER` | Test runner for the test command. nextest runs every test in a process of its own, but skips the doctests. | `string`<br/>`format(enum("cargo", "nextest"))` | `"cargo"` |
+| `$RUST_TEST_RUNNER` | Test runner for the test command. nextest runs every test in a process of its own and writes the JUnit report, but skips the doctests, which only the cargo runner runs. | `string`<br/>`format(enum("cargo", "nextest"))` | `"nextest"` |
+| `$RUST_TEST_JUNIT` | JUnit report the nextest runner writes, relative to the working directory. A JUnit path in the nextest configuration of the project takes precedence. Leave empty to skip the JUnit report. | `string` | `"junit.xml"` |
 | `$RUST_TEST_ARGS` | Arguments to append to the test command. | `string` | `"--workspace"` |
 
 ### `pipe-rust build`

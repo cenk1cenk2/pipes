@@ -1,6 +1,10 @@
 package test
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
+
 	. "github.com/cenk1cenk2/plumber/v7"
 	"github.com/cenk1cenk2/plumber/v7/tests"
 	. "github.com/onsi/ginkgo/v2"
@@ -36,10 +40,10 @@ var _ = Describe("Rust test", func() {
 		}).Run()
 	}
 
-	It("runs the tests of the workspace with cargo", func() {
+	It("runs the tests of the workspace with cargo, which writes no JUnit report", func() {
 		runner := fixtures.Runner()
 
-		Expect(run(runner, Pipe{Runner: string(RunnerCargo), Args: "--workspace --no-fail-fast"})).To(Succeed())
+		Expect(run(runner, Pipe{Runner: string(RunnerCargo), JUnit: "junit.xml", Args: "--workspace --no-fail-fast"})).To(Succeed())
 
 		invocation, ok := runner.LastInvocation()
 		Expect(ok).To(BeTrue())
@@ -48,7 +52,7 @@ var _ = Describe("Rust test", func() {
 		Expect(invocation.Dir).To(Equal("services/web"))
 	})
 
-	It("runs the tests with nextest when the pipeline asked for it", func() {
+	It("runs the tests with nextest bare when no JUnit report is asked for", func() {
 		runner := fixtures.Runner()
 
 		Expect(run(runner, Pipe{Runner: string(RunnerNextest), Args: "--workspace"})).To(Succeed())
@@ -56,5 +60,30 @@ var _ = Describe("Rust test", func() {
 		invocation, ok := runner.LastInvocation()
 		Expect(ok).To(BeTrue())
 		Expect(invocation.Args).To(Equal([]string{"nextest", "run", "--workspace"}))
+	})
+
+	It("has nextest write the JUnit report inside the working directory", func() {
+		runner := fixtures.Runner()
+
+		Expect(run(runner, Pipe{Runner: string(RunnerNextest), JUnit: "reports/junit.xml", Args: "--workspace"})).To(Succeed())
+
+		invocation, ok := runner.LastInvocation()
+		Expect(ok).To(BeTrue())
+		Expect(invocation.Args).To(HaveLen(5))
+		Expect(invocation.Args[:3]).To(Equal([]string{"nextest", "run", "--tool-config-file"}))
+		Expect(invocation.Args[4]).To(Equal("--workspace"))
+
+		tool, config, found := strings.Cut(invocation.Args[3], ":")
+		Expect(found).To(BeTrue())
+		Expect(tool).To(Equal("pipe-rust"))
+		Expect(filepath.IsAbs(config)).To(BeTrue())
+		DeferCleanup(os.Remove, config)
+
+		wd, err := os.Getwd()
+		Expect(err).NotTo(HaveOccurred())
+
+		content, err := os.ReadFile(config)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(content)).To(Equal("[profile.default.junit]\npath = \"" + wd + "/services/web/reports/junit.xml\"\n"))
 	})
 })
