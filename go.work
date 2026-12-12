@@ -13,6 +13,7 @@ use (
 	./node
 	./pulumi
 	./python
+	./rust
 	./semantic-release
 	./terraform
 	./tests
