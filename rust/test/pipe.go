@@ -9,6 +9,7 @@ import (
 type (
 	Pipe struct {
 		Runner string `validate:"omitempty,oneof=cargo nextest"`
+		JUnit  string
 		Args   string
 	}
 

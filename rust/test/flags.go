@@ -17,10 +17,22 @@ var Flags = []cli.Flag{
 		Sources: cli.NewValueSourceChain(
 			cli.EnvVar("RUST_TEST_RUNNER"),
 		),
-		Usage:       `Test runner for the test command. nextest runs every test in a process of its own, but skips the doctests. format(enum("cargo", "nextest"))`,
+		Usage:       `Test runner for the test command. nextest runs every test in a process of its own and writes the JUnit report, but skips the doctests, which only the cargo runner runs. format(enum("cargo", "nextest"))`,
 		Required:    false,
-		Value:       string(RunnerCargo),
+		Value:       string(RunnerNextest),
 		Destination: &P.Runner,
+	},
+
+	&cli.StringFlag{
+		Category: CategoryTest,
+		Name:     "rust.test.junit",
+		Sources: cli.NewValueSourceChain(
+			cli.EnvVar("RUST_TEST_JUNIT"),
+		),
+		Usage:       "JUnit report the nextest runner writes, relative to the working directory. A JUnit path in the nextest configuration of the project takes precedence. Leave empty to skip the JUnit report.",
+		Required:    false,
+		Value:       "junit.xml",
+		Destination: &P.JUnit,
 	},
 
 	&cli.StringFlag{
