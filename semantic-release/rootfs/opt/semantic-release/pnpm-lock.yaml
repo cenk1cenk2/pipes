@@ -13,7 +13,7 @@ importers:
         version: 4.6.4(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)
       '@cenk1cenk2/semantic-release-config':
         specifier: ^6.2.0
-        version: 6.2.0(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 6.2.1(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)
       '@semantic-release/changelog':
         specifier: ^7.0.0
         version: 7.0.0(semantic-release@26.0.2(supports-color@7.2.0))
@@ -80,8 +80,8 @@ packages:
     resolution: {integrity: sha512-AG+olLB+teKhkQ2WYJeaZqJwNLjtWTz1waQIP/tEYITzVzpdHLP7IXx2c/bH2JTsNCgvWlkqdCv91xcb8lul8Q==}
     engines: {node: '>=6.9.0'}
 
-  '@cenk1cenk2/semantic-release-config@6.2.0':
-    resolution: {integrity: sha512-peVRq0XyzMbbvI89al53zSfiszVlF4wMmXL/OahUqI7ViMieM7sAvDyaSqZQjqjJ62Z8VWIQWAjbgNJ8GJgc8w==}
+  '@cenk1cenk2/semantic-release-config@6.2.1':
+    resolution: {integrity: sha512-By3kBHDS2xPiVOGcEiaGPpo9BxRWibz0hN2qSvZQjHbzIcK0rWdIAZiA+7j/gT/VLvSXeWTPGMxkk73scHi1DA==}
     peerDependencies:
       semantic-release: '>= 24'
 
@@ -1775,7 +1775,7 @@ snapshots:
 
   '@babel/helper-validator-identifier@7.29.17': {}
 
-  '@cenk1cenk2/semantic-release-config@6.2.0(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@cenk1cenk2/semantic-release-config@6.2.1(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
       '@anolilab/semantic-release-pnpm': 8.1.37(@visulima/yaml@2.0.0)(json5@2.2.3)(supports-color@7.2.0)
       '@semantic-release/changelog': 7.0.0(semantic-release@26.0.2(supports-color@7.2.0))
