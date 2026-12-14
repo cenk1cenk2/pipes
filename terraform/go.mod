@@ -3,11 +3,11 @@ module gitlab.kilic.dev/devops/pipes/terraform
 go 1.27.0
 
 require (
-	github.com/cenk1cenk2/plumber/v7 v7.2.14
+	github.com/cenk1cenk2/plumber/v7 v7.2.18
 	github.com/hashicorp/terraform-json v0.29.0
-	github.com/onsi/ginkgo/v2 v2.36.0
+	github.com/onsi/ginkgo/v2 v2.37.0
 	github.com/onsi/gomega v1.45.0
-	github.com/urfave/cli/v3 v3.15.0
+	github.com/urfave/cli/v3 v3.15.2
 	gitlab.kilic.dev/devops/pipes/internal v0.0.0
 	gitlab.kilic.dev/devops/pipes/tests v0.0.0
 )
@@ -62,7 +62,7 @@ require (
 	github.com/yuin/goldmark v1.8.5 // indirect
 	github.com/yuin/goldmark-emoji v1.0.6 // indirect
 	github.com/zclconf/go-cty v1.19.0 // indirect
-	gitlab.com/gitlab-org/api/client-go/v3 v3.63.0 // indirect
+	gitlab.com/gitlab-org/api/client-go/v3 v3.65.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
 	golang.org/x/crypto v0.59.0 // indirect

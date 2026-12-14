@@ -3,11 +3,11 @@ module gitlab.kilic.dev/devops/pipes/kustomize
 go 1.27.0
 
 require (
-	github.com/cenk1cenk2/plumber/v7 v7.2.14
-	github.com/onsi/ginkgo/v2 v2.36.0
+	github.com/cenk1cenk2/plumber/v7 v7.2.18
+	github.com/onsi/ginkgo/v2 v2.37.0
 	github.com/onsi/gomega v1.45.0
-	github.com/urfave/cli/v3 v3.15.0
-	gitlab.com/gitlab-org/api/client-go/v3 v3.63.0
+	github.com/urfave/cli/v3 v3.15.2
+	gitlab.com/gitlab-org/api/client-go/v3 v3.65.0
 	gitlab.kilic.dev/devops/pipes/internal v0.0.0
 	gitlab.kilic.dev/devops/pipes/tests v0.0.0
 	sigs.k8s.io/kustomize/api v0.21.2
