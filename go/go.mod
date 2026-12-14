@@ -9,7 +9,7 @@ require (
 	github.com/urfave/cli/v3 v3.15.2
 	gitlab.kilic.dev/devops/pipes/internal v0.0.0
 	gitlab.kilic.dev/devops/pipes/tests v0.0.0
-	golang.org/x/mod v0.43.0
+	golang.org/x/mod v0.44.0
 )
 
 require (
