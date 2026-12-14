@@ -4,11 +4,11 @@ go 1.27.0
 
 require (
 	github.com/Masterminds/semver/v3 v3.5.0
-	github.com/cenk1cenk2/plumber/v7 v7.2.14
-	github.com/onsi/ginkgo/v2 v2.36.0
+	github.com/cenk1cenk2/plumber/v7 v7.2.18
+	github.com/onsi/ginkgo/v2 v2.37.0
 	github.com/onsi/gomega v1.45.0
 	github.com/pulumi/pulumi/sdk/v3 v3.280.0
-	github.com/urfave/cli/v3 v3.15.0
+	github.com/urfave/cli/v3 v3.15.2
 	gitlab.kilic.dev/devops/pipes/internal v0.0.0
 	gitlab.kilic.dev/devops/pipes/tests v0.0.0
 )
@@ -70,7 +70,7 @@ require (
 	github.com/yuin/goldmark v1.8.5 // indirect
 	github.com/yuin/goldmark-emoji v1.0.6 // indirect
 	github.com/zclconf/go-cty v1.19.0 // indirect
-	gitlab.com/gitlab-org/api/client-go/v3 v3.63.0 // indirect
+	gitlab.com/gitlab-org/api/client-go/v3 v3.65.0 // indirect
 	go.mongodb.org/mongo-driver v1.17.9 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/contrib/bridges/otelslog v0.20.1 // indirect
