@@ -4,7 +4,7 @@
   "private": true,
   "description": "Plugin set baked into the pipe-semantic-release image.",
   "dependencies": {
-    "@anolilab/multi-semantic-release": "^4.6.3",
+    "@anolilab/multi-semantic-release": "^4.6.4",
     "@cenk1cenk2/semantic-release-config": "^6.2.1",
     "@semantic-release/changelog": "^7.0.0",
     "@semantic-release/exec": "^7.1.0",
@@ -13,6 +13,6 @@
     "@semantic-release/gitlab": "^13.3.5",
     "@semantic-release/npm": "^13.2.0",
     "conventional-changelog-conventionalcommits": "^9.3.1",
-    "semantic-release": "^26.0.1"
+    "semantic-release": "^26.0.2"
   }
 }
