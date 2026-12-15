@@ -7,7 +7,7 @@ require (
 	github.com/onsi/ginkgo/v2 v2.37.0
 	github.com/onsi/gomega v1.45.0
 	github.com/urfave/cli/v3 v3.15.2
-	gitlab.com/gitlab-org/api/client-go/v3 v3.65.0
+	gitlab.com/gitlab-org/api/client-go/v3 v3.68.0
 	gitlab.kilic.dev/devops/pipes/internal v0.0.0
 )
 
