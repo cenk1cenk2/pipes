@@ -3,9 +3,9 @@ module gitlab.kilic.dev/devops/pipes/tests
 go 1.27.0
 
 require (
-	github.com/cenk1cenk2/plumber/v7 v7.2.19
+	github.com/cenk1cenk2/plumber/v7 v7.2.20
 	github.com/onsi/ginkgo/v2 v2.38.0
-	github.com/onsi/gomega v1.45.1
+	github.com/onsi/gomega v1.46.0
 	github.com/urfave/cli/v3 v3.15.2
 	go.yaml.in/yaml/v4 v4.0.0
 )
