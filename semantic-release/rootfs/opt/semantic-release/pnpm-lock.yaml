@@ -10,7 +10,7 @@ importers:
     dependencies:
       '@anolilab/multi-semantic-release':
         specifier: ^4.6.4
-        version: 4.6.4(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 4.6.6(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)
       '@cenk1cenk2/semantic-release-config':
         specifier: ^6.2.1
         version: 6.2.1(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)
@@ -53,20 +53,20 @@ packages:
   '@actions/io@3.0.2':
     resolution: {integrity: sha512-nRBchcMM+QK1pdjO7/idu86rbJI5YHUKCvKs0KxnSYbVe3F51UfGxuZX4Qy/fWlp6l7gWFwIkrOzN+oUK03kfw==}
 
-  '@anolilab/multi-semantic-release@4.6.4':
-    resolution: {integrity: sha512-har5PnEE9XvcLogMZor0zuHPZFjYwVB1x5jQZ0PaF2TzQXronLB6rfvM9ijAQi/Lg2fwP6mKvMFDe/3dWW4Psg==}
+  '@anolilab/multi-semantic-release@4.6.6':
+    resolution: {integrity: sha512-GRGLW6dFTaczxsBHut8GJhS9yPmpQEqUWIagM4czMyXSlGmOHoxzi0udNNq0pqIVl+fRCu1JciVxr3nPbMWsSw==}
     engines: {node: ^22.14.0 || >=24.10.0}
     os: [darwin, linux, win32]
     hasBin: true
     peerDependencies:
       semantic-release: '>=24.2.9'
 
-  '@anolilab/rc@4.0.9':
-    resolution: {integrity: sha512-e3KBrm9Fr2xCmSyKc17cWyL6jOwHJWciiSb6FbRveAmykn0vwYQT1Bf4BJNkuEhCUXNsJL1aN70czA5atzlGzw==}
+  '@anolilab/rc@4.0.10':
+    resolution: {integrity: sha512-Q49MZwXkhcVFRsmF02ugOCa7eBnt6kCCk+6aUlcWo0Tz/t6HbvGffVihHKYYR2n8ErncLF1XGFPoNQIPJvICcw==}
     engines: {node: ^22.14.0 || >=24.10.0}
 
-  '@anolilab/semantic-release-pnpm@8.1.37':
-    resolution: {integrity: sha512-Sph1jRQnw3+//dfq5qqAK9Fmim1jvN7KP+EHYtQStMBui2myQha++LbuynT89Ev7WHhGp5Ec6ydni3BpksfVDQ==}
+  '@anolilab/semantic-release-pnpm@8.1.38':
+    resolution: {integrity: sha512-bBna/aGDFTP210DD0bTkRiTwTXLzuf5totOotwdtwpcMYzDehrnxue8sHYyxcoPGb4PvvmpVAoiHukQaiNhkcA==}
     engines: {node: ^22.14.0 || >=24.10.0}
 
   '@antfu/install-pkg@2.1.0':
@@ -1385,11 +1385,6 @@ packages:
     resolution: {integrity: sha512-hunMQrEy1T6Jr2uEVjrAIqjwWcQTgOAcIM52C8MY1EZSD3DDNft04XzvYKPqjED65bNVVko0YI38nYeEHCX3yw==}
     engines: {node: '>=12'}
 
-  semver@7.8.5:
-    resolution: {integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==}
-    engines: {node: '>=10'}
-    hasBin: true
-
   semver@7.8.6:
     resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
@@ -1708,7 +1703,7 @@ snapshots:
 
   '@actions/io@3.0.2': {}
 
-  '@anolilab/multi-semantic-release@4.6.4(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@anolilab/multi-semantic-release@4.6.6(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
       '@semrel-extra/topo': 1.14.2
       '@visulima/fs': 7.0.3(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
@@ -1721,7 +1716,7 @@ snapshots:
       lodash-es: 4.18.1
       resolve-from: 5.0.0
       semantic-release: 26.0.2(supports-color@7.2.0)
-      semver: 7.8.5
+      semver: 7.8.6
       signale: 1.4.0
       stream-buffers: 3.0.3
       yaml: 2.9.1
@@ -1734,15 +1729,15 @@ snapshots:
       - smol-toml
       - supports-color
 
-  '@anolilab/rc@4.0.9':
+  '@anolilab/rc@4.0.10':
     dependencies:
       ini: 7.0.0
       ts-deepmerge: 8.0.0
 
-  '@anolilab/semantic-release-pnpm@8.1.37(@visulima/yaml@2.0.0)(json5@2.2.3)(supports-color@7.2.0)':
+  '@anolilab/semantic-release-pnpm@8.1.38(@visulima/yaml@2.0.0)(json5@2.2.3)(supports-color@7.2.0)':
     dependencies:
       '@actions/core': 3.0.1
-      '@anolilab/rc': 4.0.9
+      '@anolilab/rc': 4.0.10
       '@semantic-release/error': 4.0.0
       '@visulima/fs': 7.0.3(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
       '@visulima/package': 5.0.43(ini@7.0.0)
@@ -1754,7 +1749,7 @@ snapshots:
       ini: 7.0.0
       normalize-url: 9.0.1
       registry-auth-token: 5.1.1
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@visulima/yaml'
       - json5
@@ -1777,7 +1772,7 @@ snapshots:
 
   '@cenk1cenk2/semantic-release-config@6.2.1(json5@2.2.3)(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
-      '@anolilab/semantic-release-pnpm': 8.1.37(@visulima/yaml@2.0.0)(json5@2.2.3)(supports-color@7.2.0)
+      '@anolilab/semantic-release-pnpm': 8.1.38(@visulima/yaml@2.0.0)(json5@2.2.3)(supports-color@7.2.0)
       '@semantic-release/changelog': 7.0.0(semantic-release@26.0.2(supports-color@7.2.0))
       '@semantic-release/commit-analyzer': 13.0.1(semantic-release@26.0.2(supports-color@7.2.0))(supports-color@7.2.0)
       '@semantic-release/error': 4.0.0
@@ -2802,7 +2797,7 @@ snapshots:
   normalize-package-data@9.0.0:
     dependencies:
       hosted-git-info: 10.1.1
-      semver: 7.8.5
+      semver: 7.8.6
       validate-npm-package-license: 3.0.4
 
   normalize-url@8.1.1: {}
@@ -3011,8 +3006,6 @@ snapshots:
       - supports-color
 
   semver-regex@4.0.5: {}
-
-  semver@7.8.5: {}
 
   semver@7.8.6: {}
 
