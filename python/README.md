@@ -1,6 +1,6 @@
 # pipe-python
 
-Pipe for installing, checking and building Python projects with uv on CI/CD.
+Pipe for installing, checking, building and publishing Python projects with uv on CI/CD.
 
 `pipe-python [GLOBAL FLAGS] [COMMAND] [FLAGS]`
 
@@ -19,6 +19,7 @@ Pipe for installing, checking and building Python projects with uv on CI/CD.
 - [`pipe-python lint`](#pipe-python-lint)
 - [`pipe-python test`](#pipe-python-test)
 - [`pipe-python build`](#pipe-python-build)
+- [`pipe-python publish`](#pipe-python-publish)
 - [`pipe-python run`](#pipe-python-run)
 
 ### `pipe-python install`
@@ -105,6 +106,31 @@ Build the source distribution and the wheel of the project.
 | --- | --- | --- | --- |
 | `$PYTHON_BUILD_OUTPUT` | Directory the distributions are written to, relative to the working directory. | `string` | `"dist"` |
 | `$PYTHON_BUILD_ARGS` | Arguments to append to the build command. | `string` |  |
+
+<details>
+<summary>Setup</summary>
+
+| Flag / Environment | Description | Type | Default |
+| --- | --- | --- | --- |
+| `$PYTHON_CWD` | Working directory of the uv project. | `string` | `"."` |
+| `$PYTHON_CACHE` | Cache directory for uv. Leave empty to use the environment defaults. | `string` | `"./.uv/"` |
+
+</details>
+
+### `pipe-python publish`
+
+Build fresh distributions and publish them with uv. The distribution version must match the PEP 440 form of CI_COMMIT_TAG (1.2.3, v1.2.3 or package@1.2.3). Numbered alpha, beta and rc prereleases use a, b and rc respectively, so v1.0.0-beta.1 requires 1.0.0b1. Set UV_PUBLISH_TOKEN in the environment. Set UV_PUBLISH_INDEX for a configured index or UV_PUBLISH_URL for an upload endpoint. Otherwise uv publishes to PyPI.
+
+`pipe-python publish [FLAGS]`
+
+#### Flags
+
+**Publish**
+
+| Flag / Environment | Description | Type | Default |
+| --- | --- | --- | --- |
+| `$PYTHON_PUBLISH_PACKAGE` | Workspace package to build. A package@version tag selects the package and must agree with this setting. | `string` |  |
+| `$PYTHON_PUBLISH_DRY_RUN` | Check the distributions with uv publish --dry-run without uploading them. | `bool` | `false` |
 
 <details>
 <summary>Setup</summary>
