@@ -3,10 +3,10 @@ module gitlab.kilic.dev/devops/pipes/helm
 go 1.27.0
 
 require (
-	github.com/cenk1cenk2/plumber/v7 v7.2.25
-	github.com/onsi/ginkgo/v2 v2.39.1
-	github.com/onsi/gomega v1.47.1
-	github.com/urfave/cli/v3 v3.16.0
+	github.com/cenk1cenk2/plumber/v7 v7.2.28
+	github.com/onsi/ginkgo/v2 v2.40.1
+	github.com/onsi/gomega v1.47.3
+	github.com/urfave/cli/v3 v3.16.2
 	gitlab.kilic.dev/devops/pipes/internal v0.0.0
 	gitlab.kilic.dev/devops/pipes/tests v0.0.0
 	helm.sh/helm/v4 v4.3.3
@@ -49,7 +49,7 @@ require (
 	github.com/go-task/slim-sprig/v3 v3.0.0 // indirect
 	github.com/google/gnostic-models v0.7.1 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
-	github.com/google/pprof v0.0.0-20261211224611-a146631e369a // indirect
+	github.com/google/pprof v0.0.0-20261213200306-ca7c90aa472b // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/joho/godotenv v1.5.1 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
