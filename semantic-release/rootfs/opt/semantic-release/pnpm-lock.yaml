@@ -9,7 +9,7 @@ importers:
   .:
     dependencies:
       '@anolilab/multi-semantic-release':
-        specifier: ^4.6.4
+        specifier: ^4.6.6
         version: 4.6.7(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)
       '@cenk1cenk2/semantic-release-config':
         specifier: ^6.4.0
