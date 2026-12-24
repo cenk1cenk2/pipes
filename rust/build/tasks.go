@@ -14,6 +14,7 @@ import (
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/shell"
 	"gitlab.kilic.dev/devops/pipes/rust/setup"
+	"gitlab.kilic.dev/devops/pipes/rust/target"
 )
 
 // The messages cargo writes to stdout are what tell where it put the binaries, so the
@@ -73,6 +74,15 @@ func build(tl *TaskList) *Task {
 		ShouldRunAfter(func(ctx context.Context, t *Task) error {
 			return t.RunCommandJobAsJobSequence(ctx)
 		})
+}
+
+func selection() ([]string, error) {
+	args, err := shell.Split(P.Args)
+	if err != nil {
+		return nil, err
+	}
+
+	return append([]string{"--profile", P.Profile}, target.Selection(args, "--profile")...), nil
 }
 
 func output(tl *TaskList) *Task {

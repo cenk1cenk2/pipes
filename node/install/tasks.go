@@ -8,9 +8,63 @@ import (
 	"strings"
 
 	. "github.com/cenk1cenk2/plumber/v7"
+	"gitlab.kilic.dev/devops/pipes/internal/node"
 	"gitlab.kilic.dev/devops/pipes/internal/shell"
 	"gitlab.kilic.dev/devops/pipes/node/setup"
 )
+
+func clean(tl *TaskList) *Task {
+	return tl.CreateTask("clean").
+		ShouldDisable(func(_ *Task) bool {
+			return !P.Install.Cache
+		}).
+		Set(func(_ context.Context, t *Task) error {
+			for name := range node.PackageManagers {
+				if name == setup.NodeCtx.PackageManager.Exe {
+					continue
+				}
+
+				cacheDir := filepath.Join(P.Install.Cwd, "."+name)
+
+				if _, err := os.Lstat(cacheDir); err == nil {
+					if err := os.RemoveAll(cacheDir); err != nil {
+						return fmt.Errorf("Cannot remove the package cache: %s -> %w", cacheDir, err)
+					}
+
+					t.Log.Info(fmt.Sprintf("Removed the package cache of an unused package manager: %s", name))
+				}
+
+				if dir, ok := corepack(name); ok {
+					if err := os.RemoveAll(dir); err != nil {
+						return fmt.Errorf("Cannot remove the corepack versions: %s -> %w", dir, err)
+					}
+
+					t.Log.Info(fmt.Sprintf("Removed the corepack versions of an unused package manager: %s", name))
+				}
+			}
+
+			return nil
+		})
+}
+
+// Returns the directory corepack keeps the versions of the package manager in, which is
+// only ever a real directory below an explicit COREPACK_HOME.
+func corepack(name string) (string, bool) {
+	home := os.Getenv("COREPACK_HOME")
+	if home == "" {
+		return "", false
+	}
+
+	dir := filepath.Join(home, "v1", name)
+
+	for _, dir := range []string{filepath.Clean(home), filepath.Join(home, "v1"), dir} {
+		if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+			return "", false
+		}
+	}
+
+	return dir, true
+}
 
 func install(tl *TaskList) *Task {
 	return tl.CreateTask("install").
@@ -62,32 +116,37 @@ func install(tl *TaskList) *Task {
 }
 
 // pnpm keeps every version it ever fetched in its store, so the cached store only
-// stays the size of the project when it drops what nothing references anymore.
+// stays the size of the project when it drops what nothing references anymore. Corepack
+// keeps every version of the package manager in the same way.
 func prune(tl *TaskList) *Task {
 	return tl.CreateTask("prune").
 		ShouldDisable(func(_ *Task) bool {
-			return !P.Install.Cache || setup.NodeCtx.PackageManager.Exe != "pnpm"
+			return !P.Install.Cache
 		}).
 		Set(func(_ context.Context, t *Task) error {
-			t.CreateCommand(
-				"pnpm",
-				"store",
-				"prune",
-				"--store-dir",
-				".pnpm",
-			).
-				SetDir(P.Install.Cwd).
-				AppendDirectEnvironment(os.Environ()...).
-				AddSelfToTheTask()
+			exe := setup.NodeCtx.PackageManager.Exe
 
-			home := os.Getenv("COREPACK_HOME")
-			if home == "" {
+			if exe == "pnpm" {
+				t.CreateCommand(
+					"pnpm",
+					"store",
+					"prune",
+					"--store-dir",
+					".pnpm",
+				).
+					SetDir(P.Install.Cwd).
+					AppendDirectEnvironment(os.Environ()...).
+					AddSelfToTheTask()
+			}
+
+			cacheDir, ok := corepack(exe)
+			if !ok {
 				return nil
 			}
 
 			var version string
 
-			t.CreateCommand("pnpm", "--version").
+			t.CreateCommand(exe, "--version").
 				SetDir(P.Install.Cwd).
 				AppendDirectEnvironment(os.Environ()...).
 				SetLogLevel(LogLevelDebug, LogLevelDebug, LogLevelDebug).
@@ -97,14 +156,6 @@ func prune(tl *TaskList) *Task {
 					version = strings.TrimSpace(version)
 					if c.HasFailed() {
 						return nil
-					}
-
-					cacheDir := filepath.Join(home, "v1", "pnpm")
-					for _, dir := range []string{filepath.Clean(home), filepath.Join(home, "v1"), cacheDir} {
-						info, err := os.Lstat(dir)
-						if err != nil || !info.IsDir() {
-							return nil
-						}
 					}
 
 					entries, err := os.ReadDir(cacheDir)
@@ -136,7 +187,7 @@ func prune(tl *TaskList) *Task {
 						removed = append(removed, entry.Name())
 					}
 					if len(removed) > 0 {
-						t.Log.Info(fmt.Sprintf("Pruned corepack pnpm versions: %s", strings.Join(removed, ", ")))
+						t.Log.Info(fmt.Sprintf("Pruned corepack %s versions: %s", exe, strings.Join(removed, ", ")))
 					}
 
 					return nil

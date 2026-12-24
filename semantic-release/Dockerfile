@@ -35,7 +35,6 @@ RUN \
   # smoke test
   node --version && \
   npm --version && \
-  yarn --version && \
   pnpm --version && \
   multi-semantic-release --version && \
   pipe --help

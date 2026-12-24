@@ -31,7 +31,7 @@ Releases applications through the semantic-release library.
 
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
-| `$NODE_PACKAGE_MANAGER` | Preferred package manager for nodejs. | `string`<br/>`format(enum("npm", "yarn", "pnpm"))` | `"pnpm"` |
+| `$NODE_PACKAGE_MANAGER` | Preferred package manager for nodejs. | `string`<br/>`format(enum("npm", "pnpm"))` | `"pnpm"` |
 
 **Semantic Release**
 
