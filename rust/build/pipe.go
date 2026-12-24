@@ -4,6 +4,7 @@ import (
 	"context"
 
 	. "github.com/cenk1cenk2/plumber/v7"
+	"gitlab.kilic.dev/devops/pipes/rust/target"
 )
 
 type (
@@ -35,8 +36,10 @@ func New(p *Plumber) *TaskList {
 		}).
 		Set(func(tl *TaskList) Job {
 			return JobSequence(
+				target.Reset(tl).Job(),
 				build(tl).Job(),
 				output(tl).Job(),
+				target.Clean(tl, selection).Job(),
 			)
 		})
 }

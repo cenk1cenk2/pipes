@@ -9,6 +9,7 @@ import (
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/shell"
 	"gitlab.kilic.dev/devops/pipes/rust/setup"
+	"gitlab.kilic.dev/devops/pipes/rust/target"
 )
 
 func test(tl *TaskList) *Task {
@@ -53,6 +54,20 @@ func test(tl *TaskList) *Task {
 		ShouldRunAfter(func(ctx context.Context, t *Task) error {
 			return t.RunCommandJobAsJobSequence(ctx)
 		})
+}
+
+// nextest has a profile of its own, so it takes the one of cargo under another name.
+func selection() ([]string, error) {
+	args, err := shell.Split(P.Args)
+	if err != nil {
+		return nil, err
+	}
+
+	if Runner(P.Runner) == RunnerCargo {
+		return target.Selection(args, "--profile"), nil
+	}
+
+	return target.Selection(args, "--cargo-profile"), nil
 }
 
 // nextest reads the JUnit path only from a configuration file, so the pipe writes one

@@ -44,13 +44,7 @@ var _ = Describe("Rust build", func() {
 			CommandName: "build",
 			TaskLists: []tests.TaskListFactory{
 				func(p *Plumber, _ *cli.Command) *TaskList {
-					tl := &TaskList{}
-
-					return tl.New(p).
-						SetRuntimeDepth(3).
-						Set(func(tl *TaskList) Job {
-							return JobSequence(build(tl).Job(), output(tl).Job())
-						})
+					return New(p)
 				},
 			},
 		}).Run()
@@ -63,6 +57,8 @@ var _ = Describe("Rust build", func() {
 			Expect(os.MkdirAll(filepath.Dir(filepath.Join(target, file)), 0o755)).To(Succeed())
 			Expect(os.WriteFile(filepath.Join(target, file), []byte(file), 0o755)).To(Succeed())
 		}
+
+		Expect(os.WriteFile(filepath.Join(target, ".pipe-rust-size"), []byte("1000000"), 0o600)).To(Succeed())
 	})
 
 	It("builds the selected binaries with the profile", func() {
@@ -70,8 +66,8 @@ var _ = Describe("Rust build", func() {
 
 		Expect(run(runner, Pipe{Profile: "release", Packages: []string{"web"}, Binaries: []string{"web"}, Args: "--locked", Output: "dist"})).To(Succeed())
 
-		invocation, ok := runner.LastInvocation()
-		Expect(ok).To(BeTrue())
+		Expect(runner.Invocations()).NotTo(BeEmpty())
+		invocation := runner.Invocations()[0]
 		Expect(invocation.Name).To(Equal("cargo"))
 		Expect(invocation.Args).To(Equal([]string{"build", "--profile", "release", "--message-format=json-render-diagnostics", "--package", "web", "--bin", "web", "--locked"}))
 		Expect(invocation.Dir).To(Equal(setup.C.Cwd))
@@ -94,6 +90,18 @@ var _ = Describe("Rust build", func() {
 		contents, err := os.ReadFile(filepath.Join(setup.C.Cwd, "dist", "web"))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(contents)).To(Equal(filepath.Join("release", "web")))
+	})
+
+	It("cleans the project out of the cached target directory after it copied the binaries", func() {
+		runner := fixtures.Runner(tests.TestingCommandResponse{Name: "cargo", Stdout: messages(target)})
+
+		Expect(run(runner, Pipe{Profile: "ci", Args: "--target musl", Output: "dist"})).To(Succeed())
+
+		Expect(filepath.Join(setup.C.Cwd, "dist", "web")).To(BeAnExistingFile())
+
+		invocations := runner.Invocations()
+		Expect(invocations).To(HaveLen(2))
+		Expect(invocations[1].Args).To(Equal([]string{"clean", "--workspace", "--profile", "ci", "--target", "musl"}))
 	})
 
 	It("fails a build that produces no binary", func() {

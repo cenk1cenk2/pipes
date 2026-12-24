@@ -26,6 +26,7 @@ func New(p *Plumber) *TaskList {
 		Set(func(tl *TaskList) Job {
 			return JobSequence(
 				fetch(tl).Job(),
+				prune(tl).Job(),
 			)
 		})
 }

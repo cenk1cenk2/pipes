@@ -17,27 +17,27 @@ import (
 
 var _ = Describe("Rust test", func() {
 	// a package level flag reads its environment only on the first parse, so the pipe is seeded.
-	run := func(runner *tests.TestingCommandRunner, pipe Pipe) error {
+	runIn := func(runner *tests.TestingCommandRunner, pipe Pipe, target string) error {
 		GinkgoHelper()
 
 		*P = pipe
-		*setup.C = setup.Ctx{Cwd: "services/web", Env: map[string]string{"CARGO_HOME": "/builds/.cargo"}}
+		*setup.C = setup.Ctx{Cwd: "services/web", Env: map[string]string{"CARGO_HOME": "/builds/.cargo", "CARGO_TARGET_DIR": target}}
 
 		return fixtures.Cli(runner, tests.TaskListCli{
 			AppName:     "pipe-rust",
 			CommandName: "test",
 			TaskLists: []tests.TaskListFactory{
 				func(p *Plumber, _ *cli.Command) *TaskList {
-					tl := &TaskList{}
-
-					return tl.New(p).
-						SetRuntimeDepth(3).
-						Set(func(tl *TaskList) Job {
-							return JobSequence(test(tl).Job())
-						})
+					return New(p)
 				},
 			},
 		}).Run()
+	}
+
+	run := func(runner *tests.TestingCommandRunner, pipe Pipe) error {
+		GinkgoHelper()
+
+		return runIn(runner, pipe, "")
 	}
 
 	It("runs the tests of the workspace with cargo, which writes no JUnit report", func() {
@@ -51,6 +51,21 @@ var _ = Describe("Rust test", func() {
 		Expect(invocation.Args).To(Equal([]string{"test", "--workspace", "--no-fail-fast"}))
 		Expect(invocation.Dir).To(Equal("services/web"))
 	})
+
+	DescribeTable("cleans the project out of a target directory it caches, for the profile of the tests",
+		func(runner string, args string, clean []string) {
+			commands := fixtures.Runner()
+
+			Expect(runIn(commands, Pipe{Runner: runner, Args: args}, GinkgoT().TempDir())).To(Succeed())
+
+			invocations := commands.Invocations()
+			Expect(invocations).To(HaveLen(2))
+			Expect(invocations[1].Args).To(Equal(clean))
+			Expect(invocations[1].Dir).To(Equal("services/web"))
+		},
+		Entry("cargo", string(RunnerCargo), "--profile ci", []string{"clean", "--workspace", "--profile", "ci"}),
+		Entry("nextest", string(RunnerNextest), "--release --profile junit", []string{"clean", "--workspace", "--release"}),
+	)
 
 	It("runs the tests with nextest bare when no JUnit report is asked for", func() {
 		runner := fixtures.Runner()
