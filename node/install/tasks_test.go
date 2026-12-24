@@ -44,7 +44,7 @@ var _ = Describe("Node install", func() {
 					return tl.New(p).
 						SetRuntimeDepth(3).
 						Set(func(tl *TaskList) Job {
-							return JobSequence(install(tl).Job(), prune(tl).Job())
+							return JobSequence(clean(tl).Job(), install(tl).Job(), prune(tl).Job())
 						})
 				},
 			},
@@ -102,11 +102,11 @@ var _ = Describe("Node install", func() {
 		p := pipe()
 		p.Install.Cache = true
 
-		Expect(run(runner, p, "yarn")).To(Succeed())
+		Expect(run(runner, p, "npm")).To(Succeed())
 
 		invocation, ok := runner.LastInvocation()
 		Expect(ok).To(BeTrue())
-		Expect(invocation.Args).To(Equal([]string{"install", "--foo", "--prefer-offline", "--cache-folder", ".yarn"}))
+		Expect(invocation.Args).To(Equal([]string{"i", "--unsafe-perm", "--foo", "--prefer-offline", "--cache", ".npm"}))
 	})
 
 	It("prunes the pnpm store it installed into", func() {
@@ -231,11 +231,10 @@ var _ = Describe("Node install", func() {
 			Expect(os.ReadDir(cacheDir)).To(HaveLen(3))
 		})
 
-		It("leaves symlinks, files, other package managers and corepack metadata alone", func() {
+		It("leaves symlinks, files and corepack metadata alone", func() {
 			outside := GinkgoT().TempDir()
 			Expect(os.Symlink(outside, filepath.Join(cacheDir, "linked"))).To(Succeed())
 			Expect(os.WriteFile(filepath.Join(cacheDir, "file"), []byte("keep"), 0600)).To(Succeed())
-			Expect(os.MkdirAll(filepath.Join(home, "v1", "yarn", "1.22.0"), 0700)).To(Succeed())
 			Expect(os.Mkdir(filepath.Join(home, "temp"), 0700)).To(Succeed())
 			Expect(os.WriteFile(filepath.Join(home, "lastKnownGood.json"), []byte("{}"), 0600)).To(Succeed())
 
@@ -244,7 +243,6 @@ var _ = Describe("Node install", func() {
 			Expect(os.Readlink(filepath.Join(cacheDir, "linked"))).To(Equal(outside))
 			Expect(outside).To(BeADirectory())
 			Expect(filepath.Join(cacheDir, "file")).To(BeAnExistingFile())
-			Expect(filepath.Join(home, "v1", "yarn", "1.22.0")).To(BeADirectory())
 			Expect(filepath.Join(home, "temp")).To(BeADirectory())
 			Expect(filepath.Join(home, "lastKnownGood.json")).To(BeAnExistingFile())
 		})
@@ -275,34 +273,71 @@ var _ = Describe("Node install", func() {
 			Expect(os.ReadDir(cacheDir)).To(HaveLen(3))
 		})
 
-		DescribeTable("leaves versions alone when pruning is disabled",
-			func(cache bool, packageManager string) {
-				p.Install.Cache = cache
+		It("leaves versions alone when pruning is disabled", func() {
+			p.Install.Cache = false
 
-				Expect(run(runner, p, packageManager)).To(Succeed())
+			Expect(run(runner, p, "pnpm")).To(Succeed())
 
-				Expect(os.ReadDir(cacheDir)).To(HaveLen(3))
-				Expect(runner.Invocations()).To(HaveLen(1))
-			},
-			Entry("cache disabled", false, "pnpm"),
-			Entry("npm", true, "npm"),
-			Entry("yarn", true, "yarn"),
-		)
+			Expect(os.ReadDir(cacheDir)).To(HaveLen(3))
+			Expect(runner.Invocations()).To(HaveLen(1))
+		})
 	})
 
-	// only pnpm prunes what nothing references, the other caches are left as they are.
-	DescribeTable("leaves the cache of the other package managers alone",
-		func(packageManager string) {
-			runner := fixtures.Runner()
+	Describe("package cache", func() {
+		var dir string
+		var p Pipe
 
-			p := pipe()
+		write := func(files ...string) {
+			GinkgoHelper()
+
+			for _, file := range files {
+				Expect(os.MkdirAll(filepath.Dir(filepath.Join(dir, file)), 0o755)).To(Succeed())
+				Expect(os.WriteFile(filepath.Join(dir, file), []byte(file), 0o600)).To(Succeed())
+			}
+		}
+
+		BeforeEach(func() {
+			dir = GinkgoT().TempDir()
+			p = pipe()
+			p.Install.Cwd = dir
 			p.Install.Cache = true
+		})
 
-			Expect(run(runner, p, packageManager)).To(Succeed())
+		DescribeTable("drops the caches of the package managers the project does not use",
+			func(packageManager string) {
+				GinkgoT().Setenv("COREPACK_HOME", filepath.Join(dir, "corepack"))
+				cached := map[string]string{
+					"npm":  ".npm/_cacache/index",
+					"pnpm": ".pnpm/v11/index",
+				}
+				for name, file := range cached {
+					write(file, filepath.Join("corepack", "v1", name, "1.0.0", "bin"))
+				}
 
-			Expect(runner.InvocationNames()).To(Equal([]string{packageManager}))
-		},
-		Entry("npm", "npm"),
-		Entry("yarn", "yarn"),
-	)
+				Expect(run(fixtures.Runner(), p, packageManager)).To(Succeed())
+
+				for name, file := range cached {
+					matcher := BeAnExistingFile()
+					if name != packageManager {
+						matcher = Not(matcher)
+					}
+
+					Expect(filepath.Join(dir, file)).To(matcher)
+					Expect(filepath.Join(dir, "corepack", "v1", name, "1.0.0", "bin")).To(matcher)
+				}
+			},
+			Entry("npm", "npm"),
+			Entry("pnpm", "pnpm"),
+		)
+
+		It("leaves every cache alone when caching is disabled", func() {
+			p.Install.Cache = false
+			write(".npm/_cacache/index", ".pnpm/v11/index")
+
+			Expect(run(fixtures.Runner(), p, "npm")).To(Succeed())
+
+			Expect(filepath.Join(dir, ".npm/_cacache/index")).To(BeAnExistingFile())
+			Expect(filepath.Join(dir, ".pnpm/v11/index")).To(BeAnExistingFile())
+		})
+	})
 })
