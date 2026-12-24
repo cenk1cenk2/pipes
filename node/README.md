@@ -41,7 +41,7 @@ Login to the given NPM registries.
 
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
-| `$NODE_PACKAGE_MANAGER` | Preferred package manager for nodejs. | `string`<br/>`format(enum("npm", "yarn", "pnpm"))` | `"pnpm"` |
+| `$NODE_PACKAGE_MANAGER` | Preferred package manager for nodejs. | `string`<br/>`format(enum("npm", "pnpm"))` | `"pnpm"` |
 
 ### `pipe-node install`
 
@@ -76,7 +76,7 @@ Install node.js dependencies with the given package manager.
 
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
-| `$NODE_PACKAGE_MANAGER` | Preferred package manager for nodejs. | `string`<br/>`format(enum("npm", "yarn", "pnpm"))` | `"pnpm"` |
+| `$NODE_PACKAGE_MANAGER` | Preferred package manager for nodejs. | `string`<br/>`format(enum("npm", "pnpm"))` | `"pnpm"` |
 
 </details>
 
@@ -93,7 +93,7 @@ Install node packages with the given package manager.
 
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
-| `$NODE_PACKAGE_MANAGER` | Preferred package manager for nodejs. | `string`<br/>`format(enum("npm", "yarn", "pnpm"))` | `"pnpm"` |
+| `$NODE_PACKAGE_MANAGER` | Preferred package manager for nodejs. | `string`<br/>`format(enum("npm", "pnpm"))` | `"pnpm"` |
 
 </details>
 
@@ -127,7 +127,7 @@ Install node packages with the given package manager.
 
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
-| `$NODE_PACKAGE_MANAGER` | Preferred package manager for nodejs. | `string`<br/>`format(enum("npm", "yarn", "pnpm"))` | `"pnpm"` |
+| `$NODE_PACKAGE_MANAGER` | Preferred package manager for nodejs. | `string`<br/>`format(enum("npm", "pnpm"))` | `"pnpm"` |
 
 </details>
 
@@ -155,6 +155,6 @@ Install node packages with the given package manager.
 
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
-| `$NODE_PACKAGE_MANAGER` | Preferred package manager for nodejs. | `string`<br/>`format(enum("npm", "yarn", "pnpm"))` | `"pnpm"` |
+| `$NODE_PACKAGE_MANAGER` | Preferred package manager for nodejs. | `string`<br/>`format(enum("npm", "pnpm"))` | `"pnpm"` |
 
 </details>

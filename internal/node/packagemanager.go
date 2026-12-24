@@ -25,17 +25,6 @@ type (
 )
 
 var PackageManagers = AvailablePackageManagerCommands{
-	"yarn": {
-		Install:         []string{"install"},
-		InstallWithLock: []string{"install", "--frozen-lock-file"},
-		Run:             []string{"run"},
-		RunDelimiter:    []string{},
-		Add:             []string{"add"},
-		Global:          []string{"global"},
-		Cache:           []string{"--prefer-offline", "--cache-folder"},
-		Version:         []string{"--version"},
-	},
-
 	"npm": {
 		Install:         []string{"i", "--unsafe-perm"},
 		InstallWithLock: []string{"ci", "--unsafe-perm"},

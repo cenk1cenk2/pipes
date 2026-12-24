@@ -68,11 +68,11 @@ var _ = Describe("Node add", func() {
 		p := pipe()
 		p.Add.Global = true
 
-		Expect(run(runner, p, "yarn")).To(Succeed())
+		Expect(run(runner, p, "npm")).To(Succeed())
 
 		invocation, ok := runner.LastInvocation()
 		Expect(ok).To(BeTrue())
-		Expect(invocation.Args).To(Equal([]string{"global", "add", "typescript", "eslint"}))
+		Expect(invocation.Args).To(Equal([]string{"-g", "install", "--unsafe-perm", "typescript", "eslint"}))
 	})
 
 	It("appends the script arguments before the packages", func() {

@@ -18,7 +18,7 @@ const (
 
 // Config is the package manager a pipe was configured with.
 type Config struct {
-	PackageManager string `validate:"oneof=npm yarn pnpm"`
+	PackageManager string `validate:"oneof=npm pnpm"`
 }
 
 // Ctx is the resolved package manager the tasks build their commands out of; it

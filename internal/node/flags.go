@@ -18,7 +18,7 @@ func NewFlags(opts Options) []cli.Flag {
 			Category:    CategoryPackageManager,
 			Name:        "node.package-manager",
 			Sources:     cli.NewValueSourceChain(cli.EnvVar("NODE_PACKAGE_MANAGER")),
-			Usage:       `Preferred package manager for nodejs. format(enum("npm", "yarn", "pnpm"))`,
+			Usage:       `Preferred package manager for nodejs. format(enum("npm", "pnpm"))`,
 			Required:    false,
 			Value:       DefaultPackageManager,
 			Destination: &opts.Destination.PackageManager,
