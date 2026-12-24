@@ -72,7 +72,7 @@ var _ = Describe("Node add", func() {
 
 		invocation, ok := runner.LastInvocation()
 		Expect(ok).To(BeTrue())
-		Expect(invocation.Args).To(Equal([]string{"-g", "install", "--unsafe-perm", "typescript", "eslint"}))
+		Expect(invocation.Args).To(Equal([]string{"-g", "install", "typescript", "eslint"}))
 	})
 
 	It("appends the script arguments before the packages", func() {

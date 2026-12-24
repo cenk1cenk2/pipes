@@ -26,18 +26,18 @@ type (
 
 var PackageManagers = AvailablePackageManagerCommands{
 	"npm": {
-		Install:         []string{"i", "--unsafe-perm"},
-		InstallWithLock: []string{"ci", "--unsafe-perm"},
+		Install:         []string{"i"},
+		InstallWithLock: []string{"ci"},
 		Run:             []string{"run"},
 		RunDelimiter:    []string{"--"},
-		Add:             []string{"install", "--unsafe-perm"},
+		Add:             []string{"install"},
 		Global:          []string{"-g"},
 		Cache:           []string{"--prefer-offline", "--cache"},
 		Version:         []string{"--version"},
 	},
 
 	"pnpm": {
-		Install:         []string{"i", "--unsafe-perm"},
+		Install:         []string{"i"},
 		InstallWithLock: []string{"i", "--frozen-lockfile"},
 		Run:             []string{"run"},
 		RunDelimiter:    []string{},

@@ -91,7 +91,7 @@ var _ = Describe("Node install", func() {
 
 		invocation, ok := runner.LastInvocation()
 		Expect(ok).To(BeTrue())
-		Expect(invocation.Args).To(Equal([]string{"i", "--unsafe-perm", "--foo"}))
+		Expect(invocation.Args).To(Equal([]string{"i", "--foo"}))
 	})
 
 	// the cache directory is named after the package manager, and the flag it is
@@ -106,7 +106,7 @@ var _ = Describe("Node install", func() {
 
 		invocation, ok := runner.LastInvocation()
 		Expect(ok).To(BeTrue())
-		Expect(invocation.Args).To(Equal([]string{"i", "--unsafe-perm", "--foo", "--prefer-offline", "--cache", ".npm"}))
+		Expect(invocation.Args).To(Equal([]string{"i", "--foo", "--prefer-offline", "--cache", ".npm"}))
 	})
 
 	It("prunes the pnpm store it installed into", func() {
