@@ -10,7 +10,7 @@ importers:
     dependencies:
       '@anolilab/multi-semantic-release':
         specifier: ^4.6.6
-        version: 4.6.8(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 4.6.9(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)
       '@cenk1cenk2/semantic-release-config':
         specifier: ^6.4.0
         version: 6.4.0(@semantic-release/core@1.0.0(supports-color@7.2.0))(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)
@@ -31,7 +31,7 @@ importers:
         version: 13.0.2(@semantic-release/core@1.0.0(supports-color@7.2.0))(supports-color@7.2.0)
       '@semantic-release/gitlab':
         specifier: ^14.0.0
-        version: 14.0.1(@semantic-release/core@1.0.0(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 14.1.1(@semantic-release/core@1.0.0(supports-color@7.2.0))(supports-color@7.2.0)
       '@semantic-release/npm':
         specifier: ^14.0.0
         version: 14.0.1(@semantic-release/core@1.0.0(supports-color@7.2.0))
@@ -56,20 +56,20 @@ packages:
   '@actions/io@3.0.2':
     resolution: {integrity: sha512-nRBchcMM+QK1pdjO7/idu86rbJI5YHUKCvKs0KxnSYbVe3F51UfGxuZX4Qy/fWlp6l7gWFwIkrOzN+oUK03kfw==}
 
-  '@anolilab/multi-semantic-release@4.6.8':
-    resolution: {integrity: sha512-L+Qnu4YEaIMui/5F8ZW7cWKmOh3o3E/K30lvxSnHyq3pr2xN3e999o/toDoQAlG17RCKirlORWFDeJLxAwCvAg==}
+  '@anolilab/multi-semantic-release@4.6.9':
+    resolution: {integrity: sha512-+haKDLVjeo2Rp3mbvyvrjbPDG6s01Os2cuqgo+XfR8Eor5IX6hB7KMA60otMMwKXq7gMv70PT+jwhKmrngotqg==}
     engines: {node: ^22.14.0 || >=24.10.0}
     os: [darwin, linux, win32]
     hasBin: true
     peerDependencies:
       semantic-release: '>=24.2.9'
 
-  '@anolilab/rc@4.0.10':
-    resolution: {integrity: sha512-Q49MZwXkhcVFRsmF02ugOCa7eBnt6kCCk+6aUlcWo0Tz/t6HbvGffVihHKYYR2n8ErncLF1XGFPoNQIPJvICcw==}
+  '@anolilab/rc@4.0.11':
+    resolution: {integrity: sha512-8mT1NZOX6JJKjvutFtWrOi5CINaDTKf6OCacygX4xjmwVnk2bqrqK+akxvRGCxLfO72k/BWPhF43sw61h1h1Yw==}
     engines: {node: ^22.14.0 || >=24.10.0}
 
-  '@anolilab/semantic-release-pnpm@8.1.40':
-    resolution: {integrity: sha512-SNZnF4YZwc0b17EnpLh2QacI7c0q97pit+WoqA+kvMWkV79Iav32RUYPC/RjYpKYVm95dB3gcr2NkBu1LWUyJw==}
+  '@anolilab/semantic-release-pnpm@8.1.41':
+    resolution: {integrity: sha512-KW1j0hI47NZiBEYzHjI8z6cccdjZFMpmaCUc/ULUh+jVn/yFu95ewYLXLKHd/mTSWD5f49WnsMd1kKPqIQ+nhA==}
     engines: {node: ^22.14.0 || >=24.10.0}
 
   '@antfu/install-pkg@2.1.0':
@@ -219,8 +219,8 @@ packages:
     peerDependencies:
       '@semantic-release/core': '>=1.0.0'
 
-  '@semantic-release/gitlab@14.0.1':
-    resolution: {integrity: sha512-rgE1vQ72svXlhngE1jayXURWDCyRyMLEk3r76InkQa7lgTKD2ckeD5GWDur2gjBH21bBR7MZ/r+byi6elXMAJA==}
+  '@semantic-release/gitlab@14.1.1':
+    resolution: {integrity: sha512-TJchiK04+JDV9vb6YRnlVYPnscNsD6L599ZB3367NHo1xiBp67g68PVxGHS+0AQz8e1w5DyEDIEwSK1P89R+yQ==}
     engines: {node: '>=26.13'}
     peerDependencies:
       '@semantic-release/core': '>=1.0.0'
@@ -262,28 +262,6 @@ packages:
   '@types/normalize-package-data@2.4.4':
     resolution: {integrity: sha512-37i+OaWTh9qeK4LSHPsyRC7NahnGotNuZvjLSgcPzblpHB3rrCJxAOgI5gCdKm7coonsaX1Of0ILiTcnZjbfxA==}
 
-  '@visulima/fs@6.1.0':
-    resolution: {integrity: sha512-t+yQaST3uNKYOW3ekZ4wD5jHteDZURiBUu5M3YXoVSNqciTMBpbIsugQlw1TqdIs3cU67uYU65qEQ78IHnGjRA==}
-    engines: {node: ^22.14.0 || >=24.10.0}
-    os: [darwin, linux, win32]
-    peerDependencies:
-      '@visulima/yaml': 1.0.0
-      ini: ^7.0.0
-      json5: ^2.2.3
-      jsonc-parser: ^3.3.1
-      smol-toml: ^1.8.1
-    peerDependenciesMeta:
-      '@visulima/yaml':
-        optional: true
-      ini:
-        optional: true
-      json5:
-        optional: true
-      jsonc-parser:
-        optional: true
-      smol-toml:
-        optional: true
-
   '@visulima/fs@7.0.3':
     resolution: {integrity: sha512-G6g1xPiLenilFA5npS9HhY58yVI9wFNCiCNlnjmU73+/K9gH5GuDRNNEz4vIa1bqHjl8hm4EX90KBlo2k6eyXw==}
     engines: {node: ^22.14.0 || >=24.10.0}
@@ -306,18 +284,8 @@ packages:
       smol-toml:
         optional: true
 
-  '@visulima/package@5.0.43':
-    resolution: {integrity: sha512-4uGq87bp1ZJ751bMomGx3njMrpOoGcgMer8BZxejRHZSvd9Sm4iVna59yCqxp/Ikx9E8kmFgbGjDWGrvgEJiKw==}
-    engines: {node: ^22.14.0 || >=24.10.0}
-    os: [darwin, linux, win32]
-
-  '@visulima/path@3.1.0':
-    resolution: {integrity: sha512-vCncF9YVP4zf+GKPRx7PTyxtivlUqJP22jWFcFpLhrM8raGX+WckNQWV/uxeOpfkEWN363zBi9TWcc5XQLcagw==}
-    engines: {node: ^22.14.0 || >=24.10.0}
-    os: [darwin, linux, win32]
-
-  '@visulima/path@4.0.0':
-    resolution: {integrity: sha512-M9cTzZNtTbOl975YAgUzzzwg9xOMqqC2Y2Jy1uFDQufK0sBNgbFnvR0o14jIfNDxACXyhEN3DSuFa4W7U7Hf2g==}
+  '@visulima/package@6.0.3':
+    resolution: {integrity: sha512-twocd1uyEj5LYlQZ3M+0aiCKLG7VWKuYraTvDabD02FYcNCOMo39219ymoAkOQmHiubRz66JlBMzmV7E9uXWgQ==}
     engines: {node: ^22.14.0 || >=24.10.0}
     os: [darwin, linux, win32]
 
@@ -325,10 +293,6 @@ packages:
     resolution: {integrity: sha512-SkjjMmf3gwWuFrNZH/WEwxJ/WrlU3R2R9lRuRO4eDqHo6bXqM6OYakK2VNocLM5i3RkSwNMs/VZKg5F5RwnJZg==}
     engines: {node: ^22.14.0 || >=24.10.0}
     os: [darwin, linux, win32]
-
-  '@visulima/yaml@1.0.0':
-    resolution: {integrity: sha512-06obI/5zlKRjScekXqHTtF06S5peqHE9J3AmEthJ5b40a4FuJAysbOJ9EVyznTpOVmy3IvL8cZu3QiNpgF/cbg==}
-    engines: {node: ^22.14.0 || >=24.10.0}
 
   '@visulima/yaml@2.0.0':
     resolution: {integrity: sha512-4/JYuxyzAhHmoI49qBqQ60WkX7mjUiNYv2Z4WvIaV6iVdNjLwq2Xq8MmF/bWagb4aDo4oQg6Uhenv4woItkmAg==}
@@ -536,9 +500,9 @@ packages:
     resolution: {integrity: sha512-LOHxIOaPYdHlJRtCQfDIVZtfw/ufM8+rVj649RIHzcm/vGwQRXFt6OPqIFWsm2XEMrNIEtWR64sY1LEKD2vAOA==}
     engines: {node: '>=4.0.0'}
 
-  detect-indent@7.0.2:
-    resolution: {integrity: sha512-y+8xyqdGLL+6sh0tVeHcfP/QDd8gUgbasolJJpY7NgeQGSZ739bDtSiaiDgtoicy+mtYB81dKLxO9xRhCyIB3A==}
-    engines: {node: '>=12.20'}
+  detect-indent@8.0.0:
+    resolution: {integrity: sha512-HlWK0LJsJgrcP7DRpdg4mSOIIOdmPKMBOWlY0fzdcOsGs7DyMgxSwQyshf3ULxaX9te++IFCIVxQKSTL88zQOg==}
+    engines: {node: '>=22'}
 
   dir-glob@3.0.1:
     resolution: {integrity: sha512-WkrWp9GR4KXfKGYzOLmTuGVi1UWFfws377n9cc55/tb6DuqyF6pcQ5AbiHEshaDpY9v6oaSr2XCDidGmMwdzIA==}
@@ -675,8 +639,8 @@ packages:
     resolution: {integrity: sha512-kVCxPF3vQM/N0B1PmoqVUqgHP+EeVjmZSQn+1oCRPxd2P21P2F19lIgbR3HBosbB1PUhOAoctJnfEn2GbN2eZA==}
     engines: {node: '>=18'}
 
-  git-log-parser@1.2.1:
-    resolution: {integrity: sha512-PI+sPDvHXNPl5WNOErAK05s3j0lgwUzMN6o8cyQrDaKfT3qd7TmNJKeXX+SknI5I0QhG5fVPAEwSY4tRGDtYoQ==}
+  git-log-parser@1.2.2:
+    resolution: {integrity: sha512-yPMOXuhp3r3znnSvoKSggnGKOC1NVmGUN59HqUo2ThLi4C/XZ58PMzwrNQM7Tp6Ud8SG37yBs+DFYdEUcMAbkQ==}
 
   glob-parent@5.1.2:
     resolution: {integrity: sha512-AOIgSQCepiJYwP3ARnGx+5VnTu2HBYdzbGP45eLw1vr3zB3vZLeyed1sC9hnbcOc9/SrMyM5RPQrkGz4aS9Zow==}
@@ -1295,8 +1259,8 @@ packages:
   spdx-license-ids@3.0.24:
     resolution: {integrity: sha512-cLS9TtWkIQFyLkJ3/5aFQAOHOSKTlOs/7WDut/XPSdjom1fJhUdkepeJAKXa9Y05+FabHd0sti+Et559vDtkpQ==}
 
-  split2@1.0.0:
-    resolution: {integrity: sha512-NKywug4u4pX/AZBB1FCPzZ6/7O+Xhz1qMVbzTvvKvikjO99oPN87SkK08mEY9P63/5lWjK+wgOOgApnTg5r6qg==}
+  split2@2.2.0:
+    resolution: {integrity: sha512-RAb22TG39LhI31MbreBgIuKiIKhVsawfTgEGqKHTK87aG+ul/PB8Sqoi3I7kVdRWiCfrKxK3uo4/YUkpNvhPbw==}
 
   stream-buffers@3.0.3:
     resolution: {integrity: sha512-pqMqwQCso0PBJt2PQmDO0cFj0lyqmiwOMiMSkVtRokl7e+ZTRYgDHKnuZNbqjiJXgsg4nuqtD/zxuo9KqTp0Yw==}
@@ -1553,16 +1517,16 @@ snapshots:
 
   '@actions/io@3.0.2': {}
 
-  '@anolilab/multi-semantic-release@4.6.8(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@anolilab/multi-semantic-release@4.6.9(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
       '@semrel-extra/topo': 1.14.2
       '@visulima/fs': 7.0.3(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
-      '@visulima/path': 3.1.0
+      '@visulima/path': 5.0.1
       cosmiconfig: 10.0.1
       debug: 4.4.3(supports-color@7.2.0)
-      detect-indent: 7.0.2
+      detect-indent: 8.0.0
       execa: 10.2.1
-      git-log-parser: 1.2.1
+      git-log-parser: 1.2.2
       lodash-es: 4.18.1
       resolve-from: 5.0.0
       semantic-release: 26.0.3(supports-color@7.2.0)
@@ -1579,21 +1543,21 @@ snapshots:
       - smol-toml
       - supports-color
 
-  '@anolilab/rc@4.0.10':
+  '@anolilab/rc@4.0.11':
     dependencies:
       ini: 7.0.0
       ts-deepmerge: 8.0.0
 
-  '@anolilab/semantic-release-pnpm@8.1.40(@visulima/yaml@2.0.0)(json5@2.2.3)(supports-color@7.2.0)':
+  '@anolilab/semantic-release-pnpm@8.1.41(@visulima/yaml@2.0.0)(json5@2.2.3)(supports-color@7.2.0)':
     dependencies:
       '@actions/core': 3.0.1
-      '@anolilab/rc': 4.0.10
+      '@anolilab/rc': 4.0.11
       '@semantic-release/error': 4.0.0
       '@visulima/fs': 7.0.3(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
-      '@visulima/package': 5.0.43(ini@7.0.0)
-      '@visulima/path': 3.1.0
+      '@visulima/package': 6.0.3(ini@7.0.0)
+      '@visulima/path': 5.0.1
       debug: 4.4.3(supports-color@7.2.0)
-      detect-indent: 7.0.2
+      detect-indent: 8.0.0
       env-ci: 11.2.0
       execa: 10.2.1
       ini: 7.0.0
@@ -1622,7 +1586,7 @@ snapshots:
 
   '@cenk1cenk2/semantic-release-config@6.4.0(@semantic-release/core@1.0.0(supports-color@7.2.0))(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
-      '@anolilab/semantic-release-pnpm': 8.1.40(@visulima/yaml@2.0.0)(json5@2.2.3)(supports-color@7.2.0)
+      '@anolilab/semantic-release-pnpm': 8.1.41(@visulima/yaml@2.0.0)(json5@2.2.3)(supports-color@7.2.0)
       '@semantic-release/changelog': 8.0.0(@semantic-release/core@1.0.0(supports-color@7.2.0))
       '@semantic-release/commit-analyzer': 14.0.0(@semantic-release/core@1.0.0(supports-color@7.2.0))(supports-color@7.2.0)
       '@semantic-release/core': 1.0.0(supports-color@7.2.0)
@@ -1774,7 +1738,7 @@ snapshots:
       execa: 10.2.1
       figures: 6.1.0
       get-stream: 6.0.1
-      git-log-parser: 1.2.1
+      git-log-parser: 1.2.2
       hook-std: 4.0.0
       hosted-git-info: 10.1.1
       import-from-esm: 2.0.0(supports-color@7.2.0)
@@ -1841,7 +1805,7 @@ snapshots:
       - kerberos
       - supports-color
 
-  '@semantic-release/gitlab@14.0.1(@semantic-release/core@1.0.0(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@semantic-release/gitlab@14.1.1(@semantic-release/core@1.0.0(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
       '@semantic-release/core': 1.0.0(supports-color@7.2.0)
       '@semantic-release/error': 4.0.0
@@ -1857,6 +1821,7 @@ snapshots:
       lodash-es: 4.18.1
       parse-url: 10.0.3
       url-join: 4.0.1
+      yaml: 2.9.1
     transitivePeerDependencies:
       - supports-color
 
@@ -1912,14 +1877,6 @@ snapshots:
 
   '@types/normalize-package-data@2.4.4': {}
 
-  '@visulima/fs@6.1.0(@visulima/yaml@1.0.0)(ini@7.0.0)(json5@2.2.3)':
-    dependencies:
-      '@visulima/path': 4.0.0
-    optionalDependencies:
-      '@visulima/yaml': 1.0.0
-      ini: 7.0.0
-      json5: 2.2.3
-
   '@visulima/fs@7.0.3(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)':
     dependencies:
       '@visulima/path': 5.0.1
@@ -1928,12 +1885,12 @@ snapshots:
       ini: 7.0.0
       json5: 2.2.3
 
-  '@visulima/package@5.0.43(ini@7.0.0)':
+  '@visulima/package@6.0.3(ini@7.0.0)':
     dependencies:
       '@antfu/install-pkg': 2.1.0
-      '@visulima/fs': 6.1.0(@visulima/yaml@1.0.0)(ini@7.0.0)(json5@2.2.3)
-      '@visulima/path': 4.0.0
-      '@visulima/yaml': 1.0.0
+      '@visulima/fs': 7.0.3(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
+      '@visulima/path': 5.0.1
+      '@visulima/yaml': 2.0.0
       json5: 2.2.3
       normalize-package-data: 9.0.0
     transitivePeerDependencies:
@@ -1941,13 +1898,7 @@ snapshots:
       - jsonc-parser
       - smol-toml
 
-  '@visulima/path@3.1.0': {}
-
-  '@visulima/path@4.0.0': {}
-
   '@visulima/path@5.0.1': {}
-
-  '@visulima/yaml@1.0.0': {}
 
   '@visulima/yaml@2.0.0': {}
 
@@ -2145,7 +2096,7 @@ snapshots:
 
   deep-extend@0.6.0: {}
 
-  detect-indent@7.0.2: {}
+  detect-indent@8.0.0: {}
 
   dir-glob@3.0.1:
     dependencies:
@@ -2277,11 +2228,11 @@ snapshots:
       '@sec-ant/readable-stream': 0.4.1
       is-stream: 4.0.1
 
-  git-log-parser@1.2.1:
+  git-log-parser@1.2.2:
     dependencies:
       argv-formatter: 1.0.0
       spawn-error-forwarder: 1.0.0
-      split2: 1.0.0
+      split2: 2.2.0
       stream-combiner2: 1.1.1
       through2: 2.0.5
       traverse: 0.6.8
@@ -2777,7 +2728,7 @@ snapshots:
 
   spdx-license-ids@3.0.24: {}
 
-  split2@1.0.0:
+  split2@2.2.0:
     dependencies:
       through2: 2.0.5
 
