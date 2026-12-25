@@ -3,12 +3,12 @@ module gitlab.kilic.dev/devops/pipes/github
 go 1.27.0
 
 require (
-	github.com/cenk1cenk2/plumber/v7 v7.2.29
+	github.com/cenk1cenk2/plumber/v7 v7.2.30
 	github.com/joho/godotenv v1.5.1
 	github.com/onsi/ginkgo/v2 v2.40.2
 	github.com/onsi/gomega v1.47.4
 	github.com/stretchr/testify v1.12.1
-	github.com/urfave/cli/v3 v3.16.2
+	github.com/urfave/cli/v3 v3.16.3
 	gitlab.kilic.dev/devops/pipes/internal v0.0.0
 	gitlab.kilic.dev/devops/pipes/tests v0.0.0
 )
