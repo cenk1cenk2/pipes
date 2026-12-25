@@ -60,6 +60,8 @@ container:
   # Keep the builder on the same compatible release as buildah/Dockerfile.
   # https://github.com/podman-container-tools/buildah/issues/6910
   image: quay.io/buildah/stable:v1.43.5
+  # Every run pushes the same :bootstrap tag, so runs of one image take turns and the last to push wins.
+  resource_group: bootstrap/$CONTAINER_IMAGE_NAME
   variables:
     CONTAINER_IMAGE_TAGS: bootstrap
     CONTAINER_LOGIN: >-
