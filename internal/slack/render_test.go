@@ -14,8 +14,7 @@ var sent = Message{
 	Title:       "Plan for <!channel> & *prod*",
 	Resources:   "create: 1, delete: 2",
 	Components:  "create: 3",
-	LinkLabel:   "Open the job",
-	LinkURL:     "https://gitlab.test/-/jobs/1?a=1&b=2",
+	Links:       []Link{{Label: "Open the job", URL: "https://gitlab.test/-/jobs/1?a=1&b=2"}},
 	Destructive: true,
 }
 
@@ -83,7 +82,7 @@ var _ = Describe("Slack message", func() {
 
 	It("keeps oversized text within the limits of Slack", func() {
 		long := strings.Repeat("ü", 5000)
-		message := encode(Message{Title: long, Resources: long, Components: long, Note: long, LinkLabel: long, LinkURL: "https://gitlab.test/"})
+		message := encode(Message{Title: long, Resources: long, Components: long, Note: long, Links: []Link{{Label: long, URL: "https://gitlab.test/"}}})
 
 		Expect(utf8.RuneCountInString(message.Text)).To(BeNumerically("<=", 4000))
 		header, ok := message.Blocks.BlockSet[0].(*clientslack.HeaderBlock)
@@ -91,6 +90,37 @@ var _ = Describe("Slack message", func() {
 		Expect(utf8.RuneCountInString(header.Text.Text)).To(Equal(titleMax))
 		Expect(header.Text.Text).To(HaveSuffix("…"))
 		Expect(message.Attachments[0].Blocks.BlockSet).To(HaveLen(4))
+
+		escaped := strings.Repeat("&", 500)
+		message = encode(Message{Title: escaped, Context: escaped, Note: escaped})
+		Expect(utf8.RuneCountInString(message.Text)).To(BeNumerically("<=", 4000))
+	})
+
+	It("keeps context and safe links in both the blocks and notifications", func() {
+		message := encode(Message{Title: "Plan", Context: "Branch: main · Stack: <!here>", Links: []Link{
+			{Label: "MR !3", URL: "https://gitlab.test/mr/3"},
+			{Label: "Unsafe", URL: "https://user:secret@gitlab.test/"},
+			{Label: "Job", URL: "https://gitlab.test/job"},
+		}})
+
+		Expect(message.Text).To(ContainSubstring("Stack: &lt;!here&gt;"))
+		Expect(message.Text).NotTo(ContainSubstring("secret"))
+		links := "<https://gitlab.test/mr/3|MR !3> · <https://gitlab.test/job|Job>"
+		Expect(message.Text).To(ContainSubstring(links))
+		Expect(message.Attachments[0].Blocks.BlockSet).To(HaveExactElements(
+			BeAssignableToTypeOf(&clientslack.ContextBlock{}),
+			HaveField("Text", HaveValue(HaveField("Text", links))),
+		))
+	})
+
+	It("opens the named job from a button and links it in the notification", func() {
+		job := Link{Label: "tf-plan", URL: "https://gitlab.test/-/jobs/42"}
+		message := encode(Message{Title: "Terraform plan", Job: job})
+
+		Expect(message.Text).To(ContainSubstring("<https://gitlab.test/-/jobs/42|tf-plan>"))
+		Expect(message.Attachments[0].Blocks.BlockSet).To(ConsistOf(HaveField("Elements.ElementSet", ConsistOf(And(
+			HaveField("Text.Text", job.Label), HaveField("URL", job.URL),
+		)))))
 	})
 
 	DescribeTable(

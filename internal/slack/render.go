@@ -19,24 +19,30 @@ const (
 	colorUnchanged   = "#9e9e9e"
 
 	// Slack refuses a longer header.
-	titleMax = 150
-	// together they keep the fallback under the 4000 characters Slack may split a text at.
-	detailMax = 500
-	urlMax    = 1500
-	labelMax  = 75
+	titleMax    = 150
+	detailMax   = 500
+	urlMax      = 1500
+	labelMax    = 75
+	fallbackMax = 4000
 )
+
+type Link struct {
+	Label string
+	URL   string
+}
 
 // Message is what a channel is told of a plan or its apply, in plain text that this
 // package makes safe.
 type Message struct {
-	Title string
+	Title   string
+	Context string
 	// the counts of the plan without their label, such as "create: 1, delete: 2".
 	Resources  string
 	Components string
 	// what there is to say of a plan without counts.
-	Note      string
-	LinkLabel string
-	LinkURL   string
+	Note  string
+	Links []Link
+	Job   Link
 	// whether the plan deletes or replaces anything.
 	Destructive bool
 	// whether the apply of the plan failed.
@@ -63,6 +69,11 @@ func (m Message) encode(channel string) ([]byte, error) {
 	fallback := []string{escape(title)}
 	details := []clientslack.Block{}
 
+	if context := clip(m.Context, detailMax); context != "" {
+		fallback = append(fallback, escape(context))
+		details = append(details, clientslack.NewContextBlock("", plain(context)))
+	}
+
 	for _, count := range []struct {
 		label string
 		value string
@@ -86,12 +97,36 @@ func (m Message) encode(channel string) ([]byte, error) {
 		details = append(details, clientslack.NewSectionBlock(plain(note), nil, nil))
 	}
 
-	if target := link(m.LinkURL, m.LinkLabel); target != "" {
-		fallback = append(fallback, target)
-		details = append(details, clientslack.NewSectionBlock(markdown(target), nil, nil))
+	text := strings.Join(fallback, "\n")
+	if utf8.RuneCountInString(text) > fallbackMax {
+		text = clip(text, fallbackMax)
+	}
+	job := link(m.Job.URL, m.Job.Label)
+	if job != "" && utf8.RuneCountInString(text)+utf8.RuneCountInString(job) < fallbackMax {
+		text += "\n" + job
+	}
+	var links []string
+	remaining := 3000
+	for _, item := range m.Links {
+		target := link(item.URL, item.Label)
+		if target == "" || utf8.RuneCountInString(target) > remaining {
+			continue
+		}
+		links = append(links, target)
+		remaining -= utf8.RuneCountInString(target) + 3
+	}
+	if len(links) > 0 {
+		row := strings.Join(links, " · ")
+		if utf8.RuneCountInString(text)+utf8.RuneCountInString(row) < fallbackMax {
+			text += "\n" + row
+		}
+		details = append(details, clientslack.NewSectionBlock(markdown(row), nil, nil))
+	}
+	if job != "" {
+		button := clientslack.NewButtonBlockElement("open_job", "", plain(clip(m.Job.Label, labelMax))).WithURL(m.Job.URL)
+		details = append(details, clientslack.NewActionBlock("", button))
 	}
 
-	text := strings.Join(fallback, "\n")
 	body, err := json.Marshal(payload{
 		Channel:  channel,
 		ThreadTS: m.ThreadTS,

@@ -142,15 +142,28 @@ var _ = Describe("Report destinations", func() {
 	DescribeTable(
 		"posts the counts to Slack alone, without a resource, a value or a credential",
 		func(config slack.Config) {
-			Expect(report(source(branch, config))).To(Succeed())
+			src := source(branch, config)
+			src.Slack.ProjectPath = "infra/nested/project"
+			src.Slack.ProjectUrl = "https://gitlab.test/infra/nested/project"
+			src.Metadata.CommitShortSha = "abc"
+			src.Metadata.PipelineUrl = "https://gitlab.test/-/pipelines/42"
+			src.Labels.Target = "Stack"
+			client.merged[0].WebURL = "https://gitlab.test/infra/nested/project/-/merge_requests/3"
+			client.merged[0].Title = "Group projects"
+			Expect(report(src)).To(Succeed())
 
 			Expect(posted.messages).To(Equal([]slack.Message{{
-				Title:       "Pulumi preview report for production on the default branch",
-				Resources:   "create: 1, delete: 1",
-				Components:  "create: 1",
-				Note:        "Planned at 20260531 12:00:00 UTC.",
-				LinkLabel:   "Open the job",
-				LinkURL:     "https://gitlab.test/-/jobs/1?a=1&b=2",
+				Title:      "Pulumi preview · infra/nested/project",
+				Context:    "Branch: main · Stack: production · abc",
+				Resources:  "create: 1, delete: 1",
+				Components: "create: 1",
+				Note:       "Planned at 20260531 12:00:00 UTC.",
+				Links: []slack.Link{
+					{Label: "Repository", URL: "https://gitlab.test/infra/nested/project"},
+					{Label: "Pipeline", URL: "https://gitlab.test/-/pipelines/42"},
+					{Label: "Merged !3 Group projects", URL: "https://gitlab.test/infra/nested/project/-/merge_requests/3"},
+				},
+				Job:         slack.Link{Label: "preview", URL: "https://gitlab.test/-/jobs/1?a=1&b=2"},
 				Destructive: true,
 			}}))
 			Expect(client.bodies).To(BeEmpty())
@@ -171,7 +184,8 @@ var _ = Describe("Report destinations", func() {
 					Actions:  []terraform.Action{action},
 				}, nil
 			}
-			expected.Title = "Plan report on the default branch"
+			expected.Title = "Plan · group/project"
+			expected.Context = "Branch: main"
 			expected.Note += "Planned at 20260531 12:00:00 UTC."
 
 			Expect(report(src)).To(Succeed())
@@ -195,10 +209,9 @@ var _ = Describe("Report destinations", func() {
 		src.Metadata.PipelineUrl = "https://gitlab.test/-/pipelines/42"
 
 		Expect(report(src)).To(Succeed())
-		Expect(posted.messages).To(ConsistOf(And(
-			HaveField("LinkLabel", "Open the pipeline"),
-			HaveField("LinkURL", "https://gitlab.test/-/pipelines/42"),
-		)))
+		Expect(posted.messages).To(ConsistOf(HaveField("Links", ConsistOf(
+			slack.Link{Label: "Pipeline", URL: "https://gitlab.test/-/pipelines/42"},
+		))))
 	})
 
 	DescribeTable(

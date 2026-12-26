@@ -530,6 +530,103 @@ func (_c *MockReportAdapter_ListMergeRequestsByCommit_Call) RunAndReturn(run fun
 	return _c
 }
 
+// ListPipelineBridges provides a mock function for the type MockReportAdapter
+func (_mock *MockReportAdapter) ListPipelineBridges(pid any, pipelineID int64, opts *gitlab.ListJobsOptions, options ...gitlab.RequestOptionFunc) ([]*gitlab.Bridge, *gitlab.Response, error) {
+	var tmpRet mock.Arguments
+	if len(options) > 0 {
+		tmpRet = _mock.Called(pid, pipelineID, opts, options)
+	} else {
+		tmpRet = _mock.Called(pid, pipelineID, opts)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListPipelineBridges")
+	}
+
+	var r0 []*gitlab.Bridge
+	var r1 *gitlab.Response
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(any, int64, *gitlab.ListJobsOptions, ...gitlab.RequestOptionFunc) ([]*gitlab.Bridge, *gitlab.Response, error)); ok {
+		return returnFunc(pid, pipelineID, opts, options...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(any, int64, *gitlab.ListJobsOptions, ...gitlab.RequestOptionFunc) []*gitlab.Bridge); ok {
+		r0 = returnFunc(pid, pipelineID, opts, options...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*gitlab.Bridge)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(any, int64, *gitlab.ListJobsOptions, ...gitlab.RequestOptionFunc) *gitlab.Response); ok {
+		r1 = returnFunc(pid, pipelineID, opts, options...)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*gitlab.Response)
+		}
+	}
+	if returnFunc, ok := ret.Get(2).(func(any, int64, *gitlab.ListJobsOptions, ...gitlab.RequestOptionFunc) error); ok {
+		r2 = returnFunc(pid, pipelineID, opts, options...)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockReportAdapter_ListPipelineBridges_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListPipelineBridges'
+type MockReportAdapter_ListPipelineBridges_Call struct {
+	*mock.Call
+}
+
+// ListPipelineBridges is a helper method to define mock.On call
+//   - pid any
+//   - pipelineID int64
+//   - opts *gitlab.ListJobsOptions
+//   - options ...gitlab.RequestOptionFunc
+func (_e *MockReportAdapter_Expecter) ListPipelineBridges(pid any, pipelineID any, opts any, options ...any) *MockReportAdapter_ListPipelineBridges_Call {
+	return &MockReportAdapter_ListPipelineBridges_Call{Call: _e.mock.On("ListPipelineBridges",
+		append([]any{pid, pipelineID, opts}, options...)...)}
+}
+
+func (_c *MockReportAdapter_ListPipelineBridges_Call) Run(run func(pid any, pipelineID int64, opts *gitlab.ListJobsOptions, options ...gitlab.RequestOptionFunc)) *MockReportAdapter_ListPipelineBridges_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 any
+		if args[0] != nil {
+			arg0 = args[0].(any)
+		}
+		var arg1 int64
+		if args[1] != nil {
+			arg1 = args[1].(int64)
+		}
+		var arg2 *gitlab.ListJobsOptions
+		if args[2] != nil {
+			arg2 = args[2].(*gitlab.ListJobsOptions)
+		}
+		var arg3 []gitlab.RequestOptionFunc
+		var variadicArgs []gitlab.RequestOptionFunc
+		if len(args) > 3 {
+			variadicArgs = args[3].([]gitlab.RequestOptionFunc)
+		}
+		arg3 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3...,
+		)
+	})
+	return _c
+}
+
+func (_c *MockReportAdapter_ListPipelineBridges_Call) Return(bridges []*gitlab.Bridge, response *gitlab.Response, err error) *MockReportAdapter_ListPipelineBridges_Call {
+	_c.Call.Return(bridges, response, err)
+	return _c
+}
+
+func (_c *MockReportAdapter_ListPipelineBridges_Call) RunAndReturn(run func(pid any, pipelineID int64, opts *gitlab.ListJobsOptions, options ...gitlab.RequestOptionFunc) ([]*gitlab.Bridge, *gitlab.Response, error)) *MockReportAdapter_ListPipelineBridges_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListPipelineJobs provides a mock function for the type MockReportAdapter
 func (_mock *MockReportAdapter) ListPipelineJobs(pid any, pipelineID int64, opts *gitlab.ListJobsOptions, options ...gitlab.RequestOptionFunc) ([]*gitlab.Job, *gitlab.Response, error) {
 	var tmpRet mock.Arguments

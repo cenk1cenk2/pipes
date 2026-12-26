@@ -23,7 +23,7 @@ func NewFlags(opts Options) []cli.Flag {
 			Sources: cli.NewValueSourceChain(
 				cli.EnvVar("SLACK_REPORT_ENABLED"),
 			),
-			Usage:       "Post plan counts and threaded deployment results to Slack after a merge to the protected default branch. Requires GitLab API access. Webhooks only post plans.",
+			Usage:       "Post plan counts and threaded deployment results to Slack after a merge to the protected default branch. Requires GitLab API access. For child pipelines, pass CI_PARENT_PIPELINE_ID from the push pipeline's trigger job. Webhooks only post plans.",
 			Required:    false,
 			Value:       true,
 			Destination: &opts.Destination.Enabled,
@@ -67,12 +67,30 @@ func NewFlags(opts Options) []cli.Flag {
 
 		// the runner exports these, so they are hidden instead of offered as settings.
 		&cli.StringFlag{
+			Category:    CategorySlackReport,
+			Name:        "slack-report.project-path",
+			Sources:     cli.NewValueSourceChain(cli.EnvVar("CI_PROJECT_PATH")),
+			Usage:       "GitLab project path to identify the repository in Slack reports.",
+			Hidden:      true,
+			Destination: &opts.Destination.ProjectPath,
+		},
+
+		&cli.StringFlag{
+			Category:    CategorySlackReport,
+			Name:        "slack-report.project-url",
+			Sources:     cli.NewValueSourceChain(cli.EnvVar("CI_PROJECT_URL")),
+			Usage:       "GitLab project URL for the repository link in Slack reports.",
+			Hidden:      true,
+			Destination: &opts.Destination.ProjectUrl,
+		},
+
+		&cli.StringFlag{
 			Category: CategorySlackReport,
 			Name:     "slack-report.pipeline-source",
 			Sources: cli.NewValueSourceChain(
 				cli.EnvVar("CI_PIPELINE_SOURCE"),
 			),
-			Usage:       "GitLab CI pipeline source, since only push pipelines post the plan counts.",
+			Usage:       "GitLab CI pipeline source, since only push pipelines and their child pipelines post the plan counts.",
 			Required:    false,
 			Hidden:      true,
 			Value:       "",
@@ -90,6 +108,19 @@ func NewFlags(opts Options) []cli.Flag {
 			Hidden:      true,
 			Value:       false,
 			Destination: &opts.Destination.RefProtected,
+		},
+
+		&cli.StringFlag{
+			Category: CategorySlackReport,
+			Name:     "slack-report.parent-pipeline-id",
+			Sources: cli.NewValueSourceChain(
+				cli.EnvVar("CI_PARENT_PIPELINE_ID"),
+			),
+			Usage:       "Id of the push pipeline that triggered a child pipeline, which GitLab is asked to confirm before the child posts the plan counts.",
+			Required:    false,
+			Hidden:      true,
+			Value:       "",
+			Destination: &opts.Destination.ParentPipelineId,
 		},
 	}
 }

@@ -214,7 +214,7 @@ Plan terraform project.
 
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
-| `$SLACK_REPORT_ENABLED` | Post plan counts and threaded deployment results to Slack after a merge to the protected default branch. Requires GitLab API access. Webhooks only post plans. | `bool` | `true` |
+| `$SLACK_REPORT_ENABLED` | Post plan counts and threaded deployment results to Slack after a merge to the protected default branch. Requires GitLab API access. For child pipelines, pass CI_PARENT_PIPELINE_ID from the push pipeline's trigger job. Webhooks only post plans. | `bool` | `true` |
 | `$SLACK_REPORT_WEBHOOK_URL` | Secret incoming webhook URL for plan summaries only. Used when no bot token and channel are configured. | `string` |  |
 | `$SLACK_REPORT_TOKEN` | Secret Slack bot token (xoxb) with chat:write for plan summaries and threaded deployment results. | `string` |  |
 | `$SLACK_REPORT_CHANNEL` | Slack channel ID for plan summaries and deployment replies, such as C0123456789. Use the same channel in both jobs. | `string` |  |
@@ -327,7 +327,7 @@ Apply terraform project.
 
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
-| `$SLACK_REPORT_ENABLED` | Post plan counts and threaded deployment results to Slack after a merge to the protected default branch. Requires GitLab API access. Webhooks only post plans. | `bool` | `true` |
+| `$SLACK_REPORT_ENABLED` | Post plan counts and threaded deployment results to Slack after a merge to the protected default branch. Requires GitLab API access. For child pipelines, pass CI_PARENT_PIPELINE_ID from the push pipeline's trigger job. Webhooks only post plans. | `bool` | `true` |
 | `$SLACK_REPORT_WEBHOOK_URL` | Secret incoming webhook URL for plan summaries only. Used when no bot token and channel are configured. | `string` |  |
 | `$SLACK_REPORT_TOKEN` | Secret Slack bot token (xoxb) with chat:write for plan summaries and threaded deployment results. | `string` |  |
 | `$SLACK_REPORT_CHANNEL` | Slack channel ID for plan summaries and deployment replies, such as C0123456789. Use the same channel in both jobs. | `string` |  |

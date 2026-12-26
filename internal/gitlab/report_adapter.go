@@ -16,11 +16,12 @@ type CommitsAdapter interface {
 
 // Every call a report makes, over one client: its notes, the discussion a plan collects
 // its apply results in, the merge requests its commit came from and the jobs
-// of its pipeline. Signatures mirror clientgitlab.DiscussionsService,
+// and trigger jobs of a pipeline. Signatures mirror clientgitlab.DiscussionsService,
 // clientgitlab.CommitsService and clientgitlab.JobsService exactly.
 type ReportAdapter interface {
 	NotesAdapter
 	CommitsAdapter
+	BridgesAdapter
 	ListMergeRequestDiscussions(
 		pid any,
 		mergeRequest int64,
