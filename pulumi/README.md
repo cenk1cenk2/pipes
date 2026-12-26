@@ -72,6 +72,13 @@ Preview the Pulumi changes.
 | --- | --- | --- | --- |
 | `$PULUMI_CWD` | Working directory for pulumi commands. | `string` | `"."` |
 
+**Slack Report**
+
+| Flag / Environment | Description | Type | Default |
+| --- | --- | --- | --- |
+| `$SLACK_REPORT_ENABLED` | Post the counts of the plan to Slack, without any resource or value. | `bool` | `false` |
+| `$SLACK_REPORT_WEBHOOK_URL` | Slack incoming webhook URL to post the plan counts to, which is a secret. | `string` |  |
+
 **Stack**
 
 | Flag / Environment | Description | Type | Default |

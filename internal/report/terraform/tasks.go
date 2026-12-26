@@ -9,6 +9,7 @@ import (
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/markdown"
+	"gitlab.kilic.dev/devops/pipes/internal/slack"
 )
 
 // Everything a plan report needs that differs between the tools. Read reaches for the
@@ -31,6 +32,9 @@ type Source struct {
 	// the deploy report on an apply never reads the plan, so it takes them from here.
 	Labels Labels
 	Log    LogConfig
+	// posts the counts of the plan to a channel, which a pipe opts into.
+	Slack        slack.Config
+	SlackPosters slack.PosterFactory
 
 	// held between the tasks below, since reaching for the plan runs a command for one
 	// of the pipes and they run in sequence anyway.
@@ -117,12 +121,11 @@ func SummaryTask(tl *TaskList, src *Source) *Task {
 func MergeRequestReportTask(tl *TaskList, src *Source) *Task {
 	return tl.CreateTask("merge-request-report").
 		ShouldDisable(func(t *Task) bool {
-			if !src.MergeRequest.Enabled {
-				return true
-			}
-
-			if src.MergeRequest.MergeRequestIid == 0 {
-				t.Log.Debug("Skipping GitLab merge request report because this is not a merge request pipeline.")
+			// the default branch tells its plan with the deploy report instead.
+			if src.deploying() || !src.accepts(PlanMessage) {
+				if src.MergeRequest.Enabled && src.MergeRequest.MergeRequestIid == 0 {
+					t.Log.Debug("Skipping GitLab merge request report because this is not a merge request pipeline.")
+				}
 
 				return true
 			}
@@ -130,36 +133,6 @@ func MergeRequestReportTask(tl *TaskList, src *Source) *Task {
 			return false
 		}).
 		Set(func(ctx context.Context, t *Task) error {
-			report, err := src.read(ctx, t)
-			if err != nil {
-				return err
-			}
-
-			config := src.MergeRequest
-			config.Identifier = src.identifier("")
-			config.LegacyIdentifiers = []string{src.Metadata.JobName}
-
-			body, err := RenderNote(report, config.Identifier, src.commit())
-			if err != nil {
-				return err
-			}
-
-			notes, err := src.Notes(config)
-			if err != nil {
-				return err
-			}
-
-			result, err := gitlab.UpsertMergeRequestReport(context.Background(), notes, config, body)
-			if err != nil {
-				return err
-			}
-
-			t.Log.Info(fmt.Sprintf("Merge request report note %s: %d (identifier: %s)",
-				result.Action(),
-				result.NoteId,
-				result.Identifier),
-			)
-
-			return nil
+			return src.send(ctx, t, PlanMessage)
 		})
 }

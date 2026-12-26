@@ -71,6 +71,7 @@ func parsePulumiPlanReport(data []byte, state map[string]stateResource, metadata
 	}
 
 	accumulators := map[string]*actionAccumulator{}
+	parents := resolveParents(plan, state)
 
 	for urn, resource := range plan.ResourcePlans {
 		if isDefaultProvider(string(urn)) {
@@ -84,8 +85,8 @@ func parsePulumiPlanReport(data []byte, state map[string]stateResource, metadata
 
 		// the plan never records the import step, so an import without changes carries
 		// no step at all.
-		old := state[string(urn)]
-		if isImport(resource.Goal, old.Inputs) && !slices.Contains(steps, "import") {
+		old := parents[urn].old
+		if !slices.Contains(resource.Steps, "same") && isImport(resource.Goal, old.Inputs) && !slices.Contains(steps, "import") {
 			steps = slices.Insert(steps, 0, "import")
 		}
 
@@ -94,6 +95,14 @@ func parsePulumiPlanReport(data []byte, state map[string]stateResource, metadata
 		}
 
 		summary := resourceSummary(string(urn), resource, old.Inputs)
+		summary.Group = parents.group(urn)
+
+		// a component holds no resource of its own, so the report lists it by the name its
+		// children are grouped under.
+		if node := parents[urn]; node.component && node.parent != "" {
+			summary.Component = true
+			summary.Name = parents.name(urn)
+		}
 
 		details := []string{}
 		// the steps of a replacement come in the order they run, which is how a
@@ -110,6 +119,7 @@ func parsePulumiPlanReport(data []byte, state map[string]stateResource, metadata
 			return slices.Contains(retainedSteps, action)
 		}) {
 			details = append(details, "retain on delete")
+			summary.Retained = true
 		}
 
 		summary.Detail = strings.Join(details, ", ")

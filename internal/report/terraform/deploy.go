@@ -45,32 +45,7 @@ func DeployReportTask(tl *TaskList, src *Source) *Task {
 			return false
 		}).
 		Set(func(ctx context.Context, t *Task) error {
-			report, err := src.read(ctx, t)
-			if err != nil {
-				return err
-			}
-
-			mergeRequests, err := src.mergeRequests()
-			if err != nil {
-				return err
-			}
-
-			deploy, err := src.pipelineJob(ctx, t, mergeRequests, src.MergeRequest.DeployJob)
-			if err != nil {
-				return err
-			}
-
-			table, err := src.deployTable("ready", "Waiting for the deploy job to run", src.job(), src.other(deploy))
-			if err != nil {
-				return err
-			}
-
-			body, err := RenderNote(report, src.identifier(":deploy-planned"), src.commit())
-			if err != nil {
-				return err
-			}
-
-			return src.announce(ctx, t, mergeRequests, table+"\n"+body, ":deploy-planned")
+			return src.send(ctx, t, DeployPlanMessage)
 		})
 }
 
