@@ -136,6 +136,7 @@ var _ = ginkgo.Describe("Deploy report", func() {
 				PipelineUrl: "https://gitlab.test/-/pipelines/42",
 				CommitSha:   "abc",
 			},
+			Destinations: []Destination{GitLabDestination{}},
 		}
 	}
 

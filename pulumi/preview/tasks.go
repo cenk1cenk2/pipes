@@ -58,8 +58,10 @@ func ReportSource(p Pipe) terraform.Source {
 		Metadata:       metadata,
 		Labels:         reportLabels,
 		Log:            p.ReportLog,
-		Slack:          p.SlackReport,
-		SlackPosters:   slack.NewWebhook,
+		Destinations: []terraform.Destination{
+			terraform.GitLabDestination{},
+			terraform.SlackDestination{Config: p.SlackReport, Posters: slack.NewPoster},
+		},
 	}
 }
 

@@ -9,7 +9,6 @@ import (
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/markdown"
-	"gitlab.kilic.dev/devops/pipes/internal/slack"
 )
 
 // Everything a plan report needs that differs between the tools. Read reaches for the
@@ -32,9 +31,8 @@ type Source struct {
 	// the deploy report on an apply never reads the plan, so it takes them from here.
 	Labels Labels
 	Log    LogConfig
-	// posts the counts of the plan to a channel, which a pipe opts into.
-	Slack        slack.Config
-	SlackPosters slack.PosterFactory
+	// where the plan is told, each of which is handed the same report.
+	Destinations []Destination
 
 	// held between the tasks below, since reaching for the plan runs a command for one
 	// of the pipes and they run in sequence anyway.
@@ -122,7 +120,7 @@ func MergeRequestReportTask(tl *TaskList, src *Source) *Task {
 	return tl.CreateTask("merge-request-report").
 		ShouldDisable(func(t *Task) bool {
 			// the default branch tells its plan with the deploy report instead.
-			if src.deploying() || !src.accepts(PlanMessage) {
+			if src.kind() != PlanMessage || !src.accepts(PlanMessage) {
 				if src.MergeRequest.Enabled && src.MergeRequest.MergeRequestIid == 0 {
 					t.Log.Debug("Skipping GitLab merge request report because this is not a merge request pipeline.")
 				}

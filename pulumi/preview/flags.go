@@ -41,7 +41,7 @@ var Flags = CombineFlags(
 			Destination: &P.Summary.Output,
 		},
 	},
-	gitlab.NewFlags(gitlab.Options{Destination: &P.MergeRequestReport}),
+	gitlab.NewFlags(gitlab.Options{Destination: &P.MergeRequestReport, Enabled: true}),
 	ci.NewFlags(ci.Options{Destination: &P.ReportMetadata}),
 	terraform.NewFlags(terraform.Options{Destination: &P.ReportLog}),
 	slack.NewFlags(slack.Options{Destination: &P.SlackReport}),

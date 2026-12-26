@@ -27,21 +27,27 @@ type Message struct {
 }
 
 // A place that shows what a report job tells. Each one formats every kind of message on
-// its own, and says which kinds it leaves out.
+// its own, and says which kinds it leaves out. A pipe lists the ones it reports to.
 type Destination interface {
-	// says whether the output shows the kind of message, so a job that nobody
+	// says whether the destination shows the kind of message, so a job that nobody
 	// reports to never reads its plan.
-	Accepts(kind MessageKind) bool
-	Send(ctx context.Context, t *Task, message Message) error
+	Accepts(src *Source, kind MessageKind) bool
+	Send(ctx context.Context, t *Task, src *Source, message Message) error
 }
 
-func (s *Source) outputs() []Destination {
-	return []Destination{gitlabOutput{s}, slackOutput{s}}
+// The kind of message the pipeline tells, which only depends on where it runs.
+func (s *Source) kind() MessageKind {
+	config := s.MergeRequest
+	if config.MergeRequestIid == 0 && config.Branch != "" && config.Branch == config.DefaultBranch {
+		return DeployPlanMessage
+	}
+
+	return PlanMessage
 }
 
 func (s *Source) accepts(kind MessageKind) bool {
-	for _, output := range s.outputs() {
-		if output.Accepts(kind) {
+	for _, destination := range s.Destinations {
+		if destination.Accepts(s, kind) {
 			return true
 		}
 	}
@@ -49,8 +55,8 @@ func (s *Source) accepts(kind MessageKind) bool {
 	return false
 }
 
-// send reads the plan and hands it to one output after the other, and stops at the
-// first that fails.
+// send reads the plan and hands it to one destination after the other, and stops at
+// the first that fails.
 func (s *Source) send(ctx context.Context, t *Task, kind MessageKind) error {
 	report, err := s.read(ctx, t)
 	if err != nil {
@@ -58,12 +64,12 @@ func (s *Source) send(ctx context.Context, t *Task, kind MessageKind) error {
 	}
 
 	message := Message{Kind: kind, Report: report}
-	for _, output := range s.outputs() {
-		if !output.Accepts(kind) {
+	for _, destination := range s.Destinations {
+		if !destination.Accepts(s, kind) {
 			continue
 		}
 
-		if err := output.Send(ctx, t, message); err != nil {
+		if err := destination.Send(ctx, t, s, message); err != nil {
 			return err
 		}
 	}
@@ -71,25 +77,21 @@ func (s *Source) send(ctx context.Context, t *Task, kind MessageKind) error {
 	return nil
 }
 
-// The merge request notes, with the whole report.
-type gitlabOutput struct {
-	src *Source
-}
+// GitLabDestination leaves the whole report in the notes of merge requests.
+type GitLabDestination struct{}
 
-func (o gitlabOutput) Accepts(kind MessageKind) bool {
+func (GitLabDestination) Accepts(src *Source, kind MessageKind) bool {
 	switch kind {
 	case PlanMessage:
-		return o.src.MergeRequest.Enabled && o.src.MergeRequest.MergeRequestIid != 0
+		return src.MergeRequest.Enabled && src.MergeRequest.MergeRequestIid != 0
 	case DeployPlanMessage:
-		return o.src.deploying()
+		return src.deploying()
 	}
 
 	return false
 }
 
-func (o gitlabOutput) Send(ctx context.Context, t *Task, message Message) error {
-	src := o.src
-
+func (GitLabDestination) Send(ctx context.Context, t *Task, src *Source, message Message) error {
 	switch message.Kind {
 	case PlanMessage:
 		config := src.MergeRequest
@@ -145,27 +147,26 @@ func (o gitlabOutput) Send(ctx context.Context, t *Task, message Message) error 
 	return nil
 }
 
-// A channel that is told the counts of a plan and where its job is, but never a
-// resource or a value, since a channel reaches people the project may not.
-type slackOutput struct {
-	src *Source
+// SlackDestination tells a channel the counts of a plan and where its job is, but never
+// a resource or a value, since a channel reaches people the project may not.
+type SlackDestination struct {
+	Config  slack.Config
+	Posters slack.PosterFactory
 }
 
-func (o slackOutput) Accepts(MessageKind) bool {
-	return o.src.Slack.Enabled
+// The credentials are protected variables, so the pipelines of unprotected refs, such as
+// the ones of merge requests, have none to post with.
+func (d SlackDestination) Accepts(*Source, MessageKind) bool {
+	return d.Config.Configured()
 }
 
-func (o slackOutput) Send(ctx context.Context, t *Task, message Message) error {
-	if o.src.SlackPosters == nil {
-		return fmt.Errorf("the Slack report of this pipe can not post")
-	}
-
-	poster, err := o.src.SlackPosters(o.src.Slack)
+func (d SlackDestination) Send(ctx context.Context, t *Task, src *Source, message Message) error {
+	poster, err := d.Posters(d.Config)
 	if err != nil {
 		return err
 	}
 
-	if err := poster.Post(ctx, o.src.slackText(message)); err != nil {
+	if err := poster.Post(ctx, slackText(src.Metadata, message)); err != nil {
 		return fmt.Errorf("post the plan summary to Slack: %w", err)
 	}
 
@@ -174,11 +175,11 @@ func (o slackOutput) Send(ctx context.Context, t *Task, message Message) error {
 	return nil
 }
 
-func (s *Source) slackText(message Message) string {
+func slackText(metadata Metadata, message Message) string {
 	report := message.Report
 	title := cmp.Or(report.Title, "Plan report")
-	if s.Metadata.Target != "" {
-		title += fmt.Sprintf(" for `%s`", strings.ReplaceAll(s.Metadata.Target, "`", "'"))
+	if metadata.Target != "" {
+		title += fmt.Sprintf(" for `%s`", strings.ReplaceAll(metadata.Target, "`", "'"))
 	}
 	if message.Kind == DeployPlanMessage {
 		title += " on the default branch"
@@ -209,10 +210,10 @@ func (s *Source) slackText(message Message) string {
 			lines = append(lines, "No changes.")
 		}
 	}
-	if s.Metadata.JobUrl != "" {
-		lines = append(lines, slack.Link(s.Metadata.JobUrl, "Open the job"))
-	} else if s.Metadata.PipelineUrl != "" {
-		lines = append(lines, slack.Link(s.Metadata.PipelineUrl, "Open the pipeline"))
+	if metadata.JobUrl != "" {
+		lines = append(lines, slack.Link(metadata.JobUrl, "Open the job"))
+	} else if metadata.PipelineUrl != "" {
+		lines = append(lines, slack.Link(metadata.PipelineUrl, "Open the pipeline"))
 	}
 
 	return strings.Join(lines, "\n")

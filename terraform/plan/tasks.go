@@ -90,6 +90,7 @@ func ReportSource(p Pipe) terraform.Source {
 		Metadata:       metadata,
 		Labels:         reportLabels,
 		Log:            p.ReportLog,
+		Destinations:   []terraform.Destination{terraform.GitLabDestination{}},
 	}
 }
 

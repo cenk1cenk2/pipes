@@ -38,6 +38,12 @@ func New(p *Plumber) *TaskList {
 	return TL.New(p).
 		SetRuntimeDepth(3).
 		ShouldRunBefore(func(_ context.Context, tl *TaskList) error {
+			if P.MergeRequestReport.Enabled && P.MergeRequestReport.Token == "" {
+				tl.Log.Debug("Skipping the GitLab report, since no GitLab token is set.")
+
+				P.MergeRequestReport.Enabled = false
+			}
+
 			if !P.MergeRequestReport.Enabled {
 				P.MergeRequestReport.MergeRequestIid = 0
 			}
