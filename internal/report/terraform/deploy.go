@@ -80,21 +80,21 @@ func (s gitLabSender) reply(ctx context.Context, t *Task, message Message) error
 	var errs []error
 	var orphans []int64
 	for _, mergeRequest := range message.MergeRequests {
-		discussion, ok := message.parents.Discussions[mergeRequest]
+		discussion, ok := message.parents.Discussions[mergeRequest.IID]
 		if !ok {
-			orphans = append(orphans, mergeRequest)
+			orphans = append(orphans, mergeRequest.IID)
 
 			continue
 		}
 
-		config.MergeRequestIid = mergeRequest
+		config.MergeRequestIid = mergeRequest.IID
 		if err := gitlab.ReplyDeployResult(ctx, s.client, config, discussion, body); err != nil {
 			errs = append(errs, err)
 
 			continue
 		}
 
-		t.Log.Info(fmt.Sprintf("Replied to the deploy plan: %s!%d -> %s", config.ProjectId, mergeRequest, discussion))
+		t.Log.Info(fmt.Sprintf("Replied to the deploy plan: %s!%d -> %s", config.ProjectId, mergeRequest.IID, discussion))
 	}
 
 	if len(orphans) > 0 {

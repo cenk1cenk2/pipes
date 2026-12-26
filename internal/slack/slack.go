@@ -30,13 +30,18 @@ var (
 // Config is whether a job posts to Slack, and where: a channel through the bot token of
 // a Slack app, or else an incoming webhook.
 type Config struct {
-	Enabled    bool
-	WebhookUrl string
-	Token      string
-	Channel    string
+	Enabled     bool
+	WebhookUrl  string
+	Token       string
+	Channel     string
+	ProjectPath string
+	ProjectUrl  string
 	// what the runner says of the pipeline, which decides whether it is one to post for.
 	PipelineSource string
 	RefProtected   bool
+	// the pipeline that triggered a child pipeline, which only names what GitLab is asked
+	// about: the variable is passed on by a trigger job, not set by the runner.
+	ParentPipelineId string
 }
 
 // Configured says whether the job has anywhere to post, which a token without its

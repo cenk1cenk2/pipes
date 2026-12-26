@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	. "github.com/cenk1cenk2/plumber/v7"
+	clientgitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/slack"
 )
@@ -36,7 +38,7 @@ type Message struct {
 	Finished time.Time
 	// the merge requests the message is about, which only the destinations that report
 	// on merge requests are told.
-	MergeRequests []int64
+	MergeRequests []*clientgitlab.BasicMergeRequest
 
 	// what a plan was told under, filled by the destinations of the plan and read by the
 	// ones of its apply.
@@ -105,15 +107,11 @@ func (d mergeRequestDestination) Send(ctx context.Context, t *Task, message Mess
 	}
 
 	if message.Kind == PlanMessage {
-		message.MergeRequests = []int64{config.MergeRequestIid}
+		message.MergeRequests = []*clientgitlab.BasicMergeRequest{{IID: config.MergeRequestIid}}
 	} else {
-		merged, err := gitlab.MergedMergeRequests(ctx, client, config.ProjectId, d.src.Metadata.CommitSha, config.DefaultBranch)
+		message.MergeRequests, err = gitlab.MergedMergeRequests(ctx, client, config.ProjectId, d.src.Metadata.CommitSha, config.DefaultBranch)
 		if err != nil {
 			return err
-		}
-
-		for _, mergeRequest := range merged {
-			message.MergeRequests = append(message.MergeRequests, mergeRequest.IID)
 		}
 	}
 
@@ -192,15 +190,15 @@ func (s gitLabSender) Send(ctx context.Context, t *Task, message Message) error 
 	}
 
 	for _, mergeRequest := range message.MergeRequests {
-		config.MergeRequestIid = mergeRequest
+		config.MergeRequestIid = mergeRequest.IID
 
 		discussion, err := gitlab.UpsertPlanDiscussion(ctx, s.client, config, body)
 		if err != nil {
 			return err
 		}
-		message.parents.Discussions[mergeRequest] = discussion
+		message.parents.Discussions[mergeRequest.IID] = discussion
 
-		t.Log.Info(fmt.Sprintf("Plan discussion: %s!%d -> %s (identifier: %s)", config.ProjectId, mergeRequest, discussion, config.Identifier))
+		t.Log.Info(fmt.Sprintf("Plan discussion: %s!%d -> %s (identifier: %s)", config.ProjectId, mergeRequest.IID, discussion, config.Identifier))
 	}
 
 	return nil
@@ -234,7 +232,8 @@ type slackOutput struct {
 }
 
 // A merge runs a push pipeline of the protected default branch, but so does a direct
-// push, which only the merge requests merged into the commit tell apart.
+// push, which only the merge requests merged into the commit tell apart. A child
+// pipeline of that push pipeline is told the same way, once GitLab confirms its parent.
 func (o slackOutput) Accepts(kind MessageKind) bool {
 	config := o.src.Slack
 
@@ -242,32 +241,65 @@ func (o slackOutput) Accepts(kind MessageKind) bool {
 	replies := kind == ApplyMessage && config.Token != "" && config.Channel != ""
 
 	return (kind == DeployPlanMessage || replies) && config.Configured() &&
-		config.PipelineSource == "push" && config.RefProtected &&
+		(config.PipelineSource == "push" || o.child()) && config.RefProtected &&
 		o.src.MergeRequest.ProjectId != "" && o.src.MergeRequest.Token != "" && o.src.Metadata.CommitSha != ""
+}
+
+// child says whether the runner names a child pipeline and its parent, which the
+// sender still has GitLab confirm before it posts.
+func (o slackOutput) child() bool {
+	return o.src.Slack.PipelineSource == string(clientgitlab.PipelineSourceParentPipeline) &&
+		o.src.Slack.ParentPipelineId != "" && o.src.Metadata.PipelineId != ""
 }
 
 func (o slackOutput) Reaches(message Message) bool {
 	return message.Kind != ApplyMessage || message.parents.Slack.Channel == o.src.Slack.Channel
 }
 
-func (o slackOutput) Prepare(gitlab.ReportAdapter) (Sender, error) {
+func (o slackOutput) Prepare(client gitlab.ReportAdapter) (Sender, error) {
 	adapter, err := o.src.SlackAdapter(o.src.Slack)
 	if err != nil {
 		return nil, fmt.Errorf("prepare the Slack report: %w", err)
 	}
 
-	return slackSender{src: o.src, adapter: adapter}, nil
+	return slackSender{src: o.src, adapter: adapter, client: client, child: o.child()}, nil
 }
 
 type slackSender struct {
 	src     *Source
 	adapter slack.Adapter
+	// asks GitLab for the lineage of a child pipeline.
+	client gitlab.ReportAdapter
+	child  bool
 }
 
 func (s slackSender) Send(ctx context.Context, t *Task, message Message) error {
+	if s.child {
+		// a variable can be passed on by any trigger job, so only GitLab tells whether
+		// the push pipeline of the default branch triggered this one on its commit.
+		parent, parentErr := strconv.ParseInt(s.src.Slack.ParentPipelineId, 10, 64)
+		child, childErr := strconv.ParseInt(s.src.Metadata.PipelineId, 10, 64)
+
+		err := gitlab.ErrPipelineLineage
+		if parentErr == nil && childErr == nil {
+			err = gitlab.VerifyChildOfPush(
+				ctx, s.client, s.src.MergeRequest.ProjectId, parent, child,
+				s.src.Metadata.CommitSha, s.src.MergeRequest.DefaultBranch,
+			)
+		}
+
+		if errors.Is(err, gitlab.ErrPipelineLineage) {
+			t.Log.Warn(fmt.Sprintf("Skipping the Slack report, since GitLab does not confirm the parent pipeline: %s", err))
+
+			return nil
+		} else if err != nil {
+			return fmt.Errorf("confirm the parent pipeline of the Slack report: %w", err)
+		}
+	}
+
 	if message.Kind == ApplyMessage {
 		outcome, status := message.outcome()
-		reply := slackMessage(s.src.Metadata, s.src.Labels.Apply+" "+outcome)
+		reply := s.src.slackMessage(s.src.Labels.Apply+" "+outcome, message.MergeRequests)
 		reply.Note = fmt.Sprintf("%s. Finished at %s.", status, message.finished())
 		reply.Failed = message.Failed
 		reply.ThreadTS = message.parents.Slack.Thread
@@ -281,7 +313,7 @@ func (s slackSender) Send(ctx context.Context, t *Task, message Message) error {
 		return nil
 	}
 
-	thread, err := s.adapter.Send(ctx, slackPlan(s.src.Metadata, *message.Report))
+	thread, err := s.adapter.Send(ctx, s.src.slackPlan(*message.Report, message.MergeRequests))
 	if err != nil {
 		return fmt.Errorf("post the plan summary to Slack: %w", err)
 	}
@@ -295,24 +327,38 @@ func (s slackSender) Send(ctx context.Context, t *Task, message Message) error {
 	return nil
 }
 
-func slackMessage(metadata Metadata, title string) slack.Message {
-	message := slack.Message{Title: title}
-	if metadata.Target != "" {
-		message.Title += " for " + metadata.Target
+func (s *Source) slackMessage(title string, mergeRequests []*clientgitlab.BasicMergeRequest) slack.Message {
+	metadata := s.Metadata
+	message := slack.Message{
+		Title:   title + " · " + cmp.Or(s.Slack.ProjectPath, s.MergeRequest.ProjectId),
+		Context: "Branch: " + s.MergeRequest.DefaultBranch,
 	}
-	message.Title += " on the default branch"
-
+	if metadata.Target != "" {
+		message.Context += " · " + cmp.Or(s.Labels.Target, "Target") + ": " + metadata.Target
+	}
+	if metadata.CommitShortSha != "" {
+		message.Context += " · " + metadata.CommitShortSha
+	}
+	if s.Slack.ProjectUrl != "" {
+		message.Links = append(message.Links, slack.Link{Label: "Repository", URL: s.Slack.ProjectUrl})
+	}
+	if metadata.PipelineUrl != "" {
+		message.Links = append(message.Links, slack.Link{Label: "Pipeline", URL: metadata.PipelineUrl})
+	}
+	for _, mr := range mergeRequests {
+		if mr.WebURL != "" {
+			message.Links = append(message.Links, slack.Link{Label: fmt.Sprintf("Merged !%d %s", mr.IID, mr.Title), URL: mr.WebURL})
+		}
+	}
 	if metadata.JobUrl != "" {
-		message.LinkLabel, message.LinkURL = "Open the job", metadata.JobUrl
-	} else if metadata.PipelineUrl != "" {
-		message.LinkLabel, message.LinkURL = "Open the pipeline", metadata.PipelineUrl
+		message.Job = slack.Link{Label: cmp.Or(metadata.JobName, "Job"), URL: metadata.JobUrl}
 	}
 
 	return message
 }
 
-func slackPlan(metadata Metadata, report Report) slack.Message {
-	message := slackMessage(metadata, cmp.Or(report.Title, "Plan report"))
+func (s *Source) slackPlan(report Report, mergeRequests []*clientgitlab.BasicMergeRequest) slack.Message {
+	message := s.slackMessage(strings.TrimSuffix(cmp.Or(report.Title, "Plan"), " report"), mergeRequests)
 
 	var resources, components []string
 	for _, action := range report.Actions {

@@ -136,12 +136,12 @@ var _ = Describe("Report handoff", func() {
 				),
 			}}))
 			Expect(posted.messages).To(Equal([]slack.Message{{
-				Title:     fmt.Sprintf("Pulumi up %s for production on the default branch", outcome),
-				Note:      told,
-				LinkLabel: "Open the job",
-				LinkURL:   "https://gitlab.test/-/jobs/deploy",
-				ThreadTS:  thread,
-				Failed:    result != nil,
+				Title:    fmt.Sprintf("Pulumi up %s · group/project", outcome),
+				Context:  "Branch: main · Stack: production",
+				Note:     told,
+				Job:      slack.Link{Label: "deploy", URL: "https://gitlab.test/-/jobs/deploy"},
+				ThreadTS: thread,
+				Failed:   result != nil,
 			}}))
 			Expect(client.bodies).To(BeEmpty())
 			Expect(client.commits).To(Equal([]string{"abc"}))
