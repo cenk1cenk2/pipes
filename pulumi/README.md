@@ -31,7 +31,7 @@ Preview the Pulumi changes.
 
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
-| `$GITLAB_MR_REPORT_ENABLED` | Enable GitLab merge request report note on the given merge request. | `bool` | `false` |
+| `$GITLAB_MR_REPORT_ENABLED` | Enable GitLab merge request report note on the given merge request. | `bool` | `true` |
 | `$GL_PIPES_TOKEN` | GitLab API token for merge request report notes. | `string` |  |
 | `$CI_API_V4_URL` | GitLab API URL for merge request report notes. | `string` |  |
 | `$CI_PROJECT_ID` | GitLab project id for merge request report notes. | `string` |  |
@@ -76,8 +76,10 @@ Preview the Pulumi changes.
 
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
-| `$SLACK_REPORT_ENABLED` | Post the counts of the plan to Slack, without any resource or value. | `bool` | `false` |
-| `$SLACK_REPORT_WEBHOOK_URL` | Slack incoming webhook URL to post the plan counts to, which is a secret. | `string` |  |
+| `$SLACK_REPORT_ENABLED` | Post the counts of the plan to Slack, without any resource or value, once a Slack app token and channel or a webhook URL is set. | `bool` | `true` |
+| `$SLACK_REPORT_WEBHOOK_URL` | Slack incoming webhook URL to post the plan counts to, which is a secret. Used only without a Slack app token and channel. | `string` |  |
+| `$SLACK_REPORT_TOKEN` | Bot token (xoxb) of the Slack app with chat:write that posts the plan counts to the channel, which is a secret. | `string` |  |
+| `$SLACK_REPORT_CHANNEL` | ID of the Slack channel the app posts the plan counts to, such as C0123456789. | `string` |  |
 
 **Stack**
 
@@ -95,8 +97,7 @@ Apply the Pulumi changes.
 
 #### Flags
 
-<details>
-<summary>GitLab Merge Request Report</summary>
+**GitLab Merge Request Report**
 
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
@@ -110,8 +111,6 @@ Apply the Pulumi changes.
 | `$CI_DEFAULT_BRANCH` | Default branch of the project, the only branch whose pipelines report on the merge requests merged into the commit. | `string` |  |
 | `$GITLAB_MR_REPORT_DEPLOY_JOB` | Name of the job in the pipeline that applies the plan, which the plan report on the merge requests merged into the commit links to run. Links the pipeline when empty or not found. | `string` |  |
 | `$GITLAB_MR_REPORT_PLAN_JOB` | Name of the job in the pipeline that planned what is applied, which the deploy report on the merge requests merged into the commit links to. Links the pipeline when empty or not found. | `string` |  |
-
-</details>
 
 <details>
 <summary>GitLab Pipeline</summary>

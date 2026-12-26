@@ -13,6 +13,8 @@ const (
 // Options is what the merge request report flags are built onto.
 type Options struct {
 	Destination *MergeRequestReportConfig
+	// reports unless told not to, for a pipe that skips the report without a token.
+	Enabled bool
 }
 
 func NewFlags(opts Options) []cli.Flag {
@@ -25,7 +27,7 @@ func NewFlags(opts Options) []cli.Flag {
 			),
 			Usage:       "Enable GitLab merge request report note on the given merge request.",
 			Required:    false,
-			Value:       false,
+			Value:       opts.Enabled,
 			Destination: &opts.Destination.Enabled,
 		},
 

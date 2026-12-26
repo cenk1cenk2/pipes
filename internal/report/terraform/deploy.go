@@ -30,19 +30,20 @@ type deployView struct {
 	Commit    string
 }
 
-// DeployReportTask leaves the plan of the default branch on the merge requests merged
-// into its commit, with the job that deploys it, since their own report was planned
-// against the state before every other merge and drift in the meantime.
+// DeployReportTask tells the plan of the default branch, which its deploy job applies.
+// GitLab leaves it on the merge requests merged into its commit, with the job that
+// deploys it, since their own report was planned against the state before every other
+// merge and drift in the meantime.
 func DeployReportTask(tl *TaskList, src *Source) *Task {
 	return tl.CreateTask("deploy-report").
 		ShouldDisable(func(t *Task) bool {
-			if !src.deploying() {
+			if src.kind() != DeployPlanMessage {
 				t.Log.Debug("Skipping the deploy report, since this is not a pipeline of the default branch.")
 
 				return true
 			}
 
-			return false
+			return !src.accepts(DeployPlanMessage)
 		}).
 		Set(func(ctx context.Context, t *Task) error {
 			return src.send(ctx, t, DeployPlanMessage)
@@ -115,9 +116,7 @@ func (s *Source) deploying() bool {
 	config := s.MergeRequest
 
 	return config.Enabled &&
-		config.MergeRequestIid == 0 &&
-		config.Branch != "" &&
-		config.Branch == config.DefaultBranch &&
+		s.kind() == DeployPlanMessage &&
 		config.ProjectId != "" &&
 		s.Metadata.CommitSha != ""
 }
