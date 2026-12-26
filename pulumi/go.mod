@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/cenk1cenk2/plumber/v7 v7.2.31
-	github.com/onsi/ginkgo/v2 v2.40.3
+	github.com/onsi/ginkgo/v2 v2.40.4
 	github.com/onsi/gomega v1.47.5
 	github.com/pulumi/pulumi/sdk/v3 v3.283.0
 	github.com/urfave/cli/v3 v3.16.3

@@ -11,7 +11,7 @@ require (
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/mattn/go-shellwords v1.0.18
 	github.com/nochso/gomd v0.0.0-20160625161351-1785d26cc410
-	github.com/onsi/ginkgo/v2 v2.40.3
+	github.com/onsi/ginkgo/v2 v2.40.4
 	github.com/onsi/gomega v1.47.5
 	github.com/slack-go/slack v0.36.0
 	github.com/stretchr/testify v1.12.1
