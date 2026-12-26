@@ -15,6 +15,26 @@ packages:
     interfaces:
       NotesAdapter:
       ModuleRegistryAdapter:
+      MergeRequestsAdapter:
+      ReportAdapter:
+  gitlab.kilic.dev/devops/pipes/internal/slack:
+    config:
+      dir: internal/test/mocks/slack
+      pkgname: mockslack
+    interfaces:
+      Adapter:
+  gitlab.kilic.dev/devops/pipes/internal/report/terraform:
+    config:
+      dir: internal/test/mocks/terraform
+      pkgname: mockterraform
+    interfaces:
+      Destination:
+  gitlab.kilic.dev/devops/pipes/internal/report/cobertura:
+    config:
+      dir: internal/test/mocks/cobertura
+      pkgname: mockcobertura
+    interfaces:
+      ConverterAdapter:
   gitlab.kilic.dev/devops/pipes/github/client:
     config:
       dir: github/test/mocks/client

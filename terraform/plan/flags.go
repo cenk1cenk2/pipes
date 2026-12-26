@@ -6,6 +6,7 @@ import (
 	"gitlab.kilic.dev/devops/pipes/internal/ci"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/slack"
 )
 
 const CategoryPlan = "Plan"
@@ -82,6 +83,7 @@ var Flags = CombineFlags(
 		},
 	},
 	gitlab.NewFlags(gitlab.Options{Destination: &P.MergeRequestReport}),
+	slack.NewFlags(slack.Options{Destination: &P.SlackReport}),
 	ci.NewFlags(ci.Options{Destination: &P.ReportMetadata}),
 	terraform.NewFlags(terraform.Options{Destination: &P.ReportLog}),
 )

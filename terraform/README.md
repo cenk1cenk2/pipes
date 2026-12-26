@@ -210,6 +210,15 @@ Plan terraform project.
 
 </details>
 
+**Slack Report**
+
+| Flag / Environment | Description | Type | Default |
+| --- | --- | --- | --- |
+| `$SLACK_REPORT_ENABLED` | Post plan counts and threaded deployment results to Slack after a merge to the protected default branch. Requires GitLab API access. Webhooks only post plans. | `bool` | `true` |
+| `$SLACK_REPORT_WEBHOOK_URL` | Secret incoming webhook URL for plan summaries only. Used when no bot token and channel are configured. | `string` |  |
+| `$SLACK_REPORT_TOKEN` | Secret Slack bot token (xoxb) with chat:write for plan summaries and threaded deployment results. | `string` |  |
+| `$SLACK_REPORT_CHANNEL` | Slack channel ID for plan summaries and deployment replies, such as C0123456789. Use the same channel in both jobs. | `string` |  |
+
 <details>
 <summary>State</summary>
 
@@ -310,6 +319,18 @@ Apply terraform project.
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
 | `$TERRAFORM_CWD`<br/>`$TF_ROOT` | Working directory for terraform commands. | `string` | `"."` |
+
+</details>
+
+<details>
+<summary>Slack Report</summary>
+
+| Flag / Environment | Description | Type | Default |
+| --- | --- | --- | --- |
+| `$SLACK_REPORT_ENABLED` | Post plan counts and threaded deployment results to Slack after a merge to the protected default branch. Requires GitLab API access. Webhooks only post plans. | `bool` | `true` |
+| `$SLACK_REPORT_WEBHOOK_URL` | Secret incoming webhook URL for plan summaries only. Used when no bot token and channel are configured. | `string` |  |
+| `$SLACK_REPORT_TOKEN` | Secret Slack bot token (xoxb) with chat:write for plan summaries and threaded deployment results. | `string` |  |
+| `$SLACK_REPORT_CHANNEL` | Slack channel ID for plan summaries and deployment replies, such as C0123456789. Use the same channel in both jobs. | `string` |  |
 
 </details>
 

@@ -10,6 +10,7 @@ import (
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
 	"gitlab.kilic.dev/devops/pipes/internal/shell"
+	"gitlab.kilic.dev/devops/pipes/internal/slack"
 	"gitlab.kilic.dev/devops/pipes/terraform/setup"
 	"gitlab.kilic.dev/devops/pipes/terraform/state"
 )
@@ -82,15 +83,16 @@ func ReportSource(p Pipe) terraform.Source {
 		},
 		Summary:        terraform.Summarize,
 		SummaryOutput:  summaryOutput,
+		PlanOutput:     p.Plan.Output,
 		Cwd:            setup.C.Cwd,
 		MergeRequest:   p.MergeRequestReport,
-		Notes:          gitlab.NewNotes,
-		MergeRequests:  gitlab.NewMergeRequests,
+		Slack:          p.SlackReport,
+		GitLabAdapter:  gitlab.NewReportAdapter,
+		SlackAdapter:   slack.NewAdapter,
 		Discriminators: terraformReportDiscriminators,
 		Metadata:       metadata,
 		Labels:         reportLabels,
 		Log:            p.ReportLog,
-		Destinations:   []terraform.Destination{terraform.GitLabDestination{}},
 	}
 }
 

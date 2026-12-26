@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"strconv"
 	"text/template"
@@ -21,6 +22,7 @@ var deployTemplate string
 type deployView struct {
 	Title     string
 	Status    string
+	Finished  string
 	Branch    string
 	Labels    Labels
 	Target    string
@@ -30,117 +32,105 @@ type deployView struct {
 	Commit    string
 }
 
-// DeployReportTask tells the plan of the default branch, which its deploy job applies.
-// GitLab leaves it on the merge requests merged into its commit, with the job that
-// deploys it, since their own report was planned against the state before every other
-// merge and drift in the meantime.
-func DeployReportTask(tl *TaskList, src *Source) *Task {
-	return tl.CreateTask("deploy-report").
-		ShouldDisable(func(t *Task) bool {
-			if src.kind() != DeployPlanMessage {
-				t.Log.Debug("Skipping the deploy report, since this is not a pipeline of the default branch.")
-
-				return true
-			}
-
-			return !src.accepts(DeployPlanMessage)
-		}).
-		Set(func(ctx context.Context, t *Task) error {
-			return src.send(ctx, t, DeployPlanMessage)
-		})
-}
-
-// Apply runs the apply of the plan the default branch saved, and then tells the merge
-// requests merged into the commit whether it went through and which resources it
-// touched. A deploy is never failed by its report.
-func (s *Source) Apply(ctx context.Context, t *Task, apply func(context.Context) error) error {
-	if !s.deploying() {
-		return apply(ctx)
-	}
-
-	// read before the apply, since the stack state it changes is what the plan of a
-	// Pulumi stack is compared against.
-	brief, err := s.brief(ctx, t)
-	if err != nil {
-		t.Log.Warn(fmt.Sprintf("Reporting the deploy without its summary, since the plan is not readable: %s", err))
-	}
-
-	applied := apply(ctx)
-
-	err = func() error {
-		mergeRequests, err := s.mergeRequests()
-		if err != nil {
-			return err
-		}
-
-		plan, err := s.pipelineJob(ctx, t, mergeRequests, s.MergeRequest.PlanJob)
-		if err != nil {
-			return err
-		}
-
-		outcome, status := "succeeded", "Applied"
-		if applied != nil {
-			outcome, status = "failed", "Failed, so the plan may be applied only in part"
-		}
-
-		table, err := s.deployTable(outcome, status, s.other(plan), s.job())
-		if err != nil {
-			return err
-		}
-
-		body := table
-		if brief != "" {
-			body += "\n" + brief
-		}
-
-		// a retried deploy replaces the outcome of the one before it.
-		return s.announce(ctx, t, mergeRequests, body, ":deploy")
-	}()
-	if err != nil {
-		t.Log.Warn(fmt.Sprintf("Can not report the deploy on the merged merge requests: %s", err))
-	}
-
-	return applied
-}
-
-func (s *Source) brief(ctx context.Context, t *Task) (string, error) {
-	report, err := s.read(ctx, t)
+// The plan of the default branch goes on the merge requests merged into its commit, with
+// the job that deploys it, since their own report was planned against the state before
+// every other merge and drift in the meantime.
+func (s gitLabSender) planned(ctx context.Context, t *Task) (string, error) {
+	deploy, err := s.pipelineJob(ctx, t, s.src.MergeRequest.DeployJob)
 	if err != nil {
 		return "", err
 	}
 
-	return RenderBrief(report)
+	// the plan outlives the deploy, so it never claims where the deploy stands.
+	return s.src.deployTable("planned", "Plan generated. Deploy results appear in this thread.", "", s.src.job(), s.src.other(deploy))
 }
 
-func (s *Source) deploying() bool {
-	config := s.MergeRequest
+// reply tells the outcome of an attempt under the plan it applied. A merge request whose
+// plan left no discussion gets a note of its own, which a retried deploy replaces.
+func (s gitLabSender) reply(ctx context.Context, t *Task, message Message) error {
+	config := s.src.MergeRequest
+	outcome, status := message.outcome()
+	body := fmt.Sprintf(
+		"**%s %s on %s%s**\n\n%s. Finished at %s. Job: %s",
+		s.src.Labels.Apply, outcome, code(config.DefaultBranch), s.src.target(), status, message.finished(), s.src.job(),
+	)
 
-	return config.Enabled &&
-		s.kind() == DeployPlanMessage &&
-		config.ProjectId != "" &&
-		s.Metadata.CommitSha != ""
+	var errs []error
+	var orphans []int64
+	for _, mergeRequest := range message.MergeRequests {
+		discussion, ok := message.parents.Discussions[mergeRequest]
+		if !ok {
+			orphans = append(orphans, mergeRequest)
+
+			continue
+		}
+
+		config.MergeRequestIid = mergeRequest
+		if err := gitlab.ReplyDeployResult(ctx, s.client, config, discussion, body); err != nil {
+			errs = append(errs, err)
+
+			continue
+		}
+
+		t.Log.Info(fmt.Sprintf("Replied to the deploy plan: %s!%d -> %s", config.ProjectId, mergeRequest, discussion))
+	}
+
+	if len(orphans) > 0 {
+		note, err := s.applied(ctx, t, message)
+		if err == nil {
+			config.Identifier = s.src.identifier(":deploy")
+			err = s.upsert(ctx, t, config, orphans, note)
+		}
+		errs = append(errs, err)
+	}
+
+	return errors.Join(errs...)
 }
 
-func (s *Source) mergeRequests() (gitlab.MergeRequestsAdapter, error) {
-	return s.MergeRequests(gitlab.MergeRequestConfig{Token: s.MergeRequest.Token, ApiUrl: s.MergeRequest.ApiUrl})
+func (s gitLabSender) applied(ctx context.Context, t *Task, message Message) (string, error) {
+	plan, err := s.pipelineJob(ctx, t, s.src.MergeRequest.PlanJob)
+	if err != nil {
+		return "", err
+	}
+
+	outcome, status := message.outcome()
+
+	table, err := s.src.deployTable(outcome, status, message.finished(), s.src.other(plan), s.src.job())
+	if err != nil {
+		return "", err
+	}
+
+	if message.Report == nil {
+		return table, nil
+	}
+
+	brief, err := RenderBrief(*message.Report)
+	if err != nil {
+		t.Log.Warn(fmt.Sprintf("Reporting the deploy without its summary, since the plan does not render: %s", err))
+
+		return table, nil
+	}
+
+	return table + "\n" + brief, nil
 }
 
 // The other job of the pipeline the note links to, found by its name, since the plan
 // and the deploy do not know of each other otherwise. Nil leaves the note pointing at
 // the pipeline instead.
-func (s *Source) pipelineJob(ctx context.Context, t *Task, mergeRequests gitlab.MergeRequestsAdapter, name string) (*clientgitlab.Job, error) {
-	if name == "" || s.Metadata.PipelineId == "" {
+func (s gitLabSender) pipelineJob(ctx context.Context, t *Task, name string) (*clientgitlab.Job, error) {
+	metadata := s.src.Metadata
+	if name == "" || metadata.PipelineId == "" {
 		return nil, nil
 	}
 
-	pipeline, err := strconv.ParseInt(s.Metadata.PipelineId, 10, 64)
+	pipeline, err := strconv.ParseInt(metadata.PipelineId, 10, 64)
 	if err != nil {
-		return nil, fmt.Errorf("Can not parse the pipeline id: %s -> %w", s.Metadata.PipelineId, err)
+		return nil, fmt.Errorf("Can not parse the pipeline id: %s -> %w", metadata.PipelineId, err)
 	}
 
 	for page := int64(1); page != 0; {
-		jobs, response, err := mergeRequests.ListPipelineJobs(
-			s.MergeRequest.ProjectId,
+		jobs, response, err := s.client.ListPipelineJobs(
+			s.src.MergeRequest.ProjectId,
 			pipeline,
 			&clientgitlab.ListJobsOptions{ListOptions: clientgitlab.ListOptions{Page: page, PerPage: 100}},
 			clientgitlab.WithContext(ctx),
@@ -166,45 +156,11 @@ func (s *Source) pipelineJob(ctx context.Context, t *Task, mergeRequests gitlab.
 	return nil, nil
 }
 
-func (s *Source) announce(ctx context.Context, t *Task, mergeRequests gitlab.MergeRequestsAdapter, body string, suffix string) error {
-	config := s.MergeRequest
-
-	merged, err := gitlab.MergedMergeRequests(ctx, mergeRequests, config.ProjectId, s.Metadata.CommitSha, config.DefaultBranch)
-	if err != nil {
-		return err
-	}
-
-	if len(merged) == 0 {
-		t.Log.Debug("Skipping the deploy report, since no merge request was merged into the commit.")
-
-		return nil
-	}
-
-	for _, mergeRequest := range merged {
-		note := config
-		note.MergeRequestIid = mergeRequest.IID
-		note.Identifier = s.identifier(suffix)
-
-		notes, err := s.Notes(note)
-		if err != nil {
-			return err
-		}
-
-		result, err := gitlab.UpsertMergeRequestReport(ctx, notes, note, body)
-		if err != nil {
-			return err
-		}
-
-		t.Log.Info(fmt.Sprintf("Deploy report note %s: %s!%d -> %d", result.Action(), note.ProjectId, mergeRequest.IID, result.NoteId))
-	}
-
-	return nil
-}
-
-func (s *Source) deployTable(outcome string, status string, planJob string, deployJob string) (string, error) {
+func (s *Source) deployTable(outcome string, status string, finished string, planJob string, deployJob string) (string, error) {
 	view := deployView{
 		Title:     fmt.Sprintf("%s %s on %s%s", s.Labels.Apply, outcome, code(s.MergeRequest.DefaultBranch), s.target()),
 		Status:    status,
+		Finished:  finished,
 		Branch:    s.MergeRequest.DefaultBranch,
 		Labels:    s.Labels,
 		Target:    s.Metadata.Target,

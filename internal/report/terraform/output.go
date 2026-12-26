@@ -3,8 +3,11 @@ package terraform
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
@@ -18,156 +21,276 @@ const (
 	PlanMessage MessageKind = iota
 	// the plan of the default branch, which its deploy job applies.
 	DeployPlanMessage
+	// the outcome of applying the plan of the default branch.
+	ApplyMessage
 )
 
 // What a report job tells the places it reports to.
 type Message struct {
-	Kind   MessageKind
-	Report Report
+	Kind MessageKind
+	// nil when an apply could not read the plan it applied.
+	Report *Report
+	// whether the apply failed, which only an ApplyMessage tells.
+	Failed bool
+	// when the apply ended, which only an ApplyMessage tells.
+	Finished time.Time
+	// the merge requests the message is about, which only the destinations that report
+	// on merge requests are told.
+	MergeRequests []int64
+
+	// what a plan was told under, filled by the destinations of the plan and read by the
+	// ones of its apply.
+	parents *handoff
 }
 
-// A place that shows what a report job tells. Each one formats every kind of message on
-// its own, and says which kinds it leaves out. A pipe lists the ones it reports to.
+func (m Message) outcome() (string, string) {
+	if m.Failed {
+		return "failed", "Failed, so the plan may be applied only in part"
+	}
+
+	return "succeeded", "Applied"
+}
+
+func (m Message) finished() string {
+	return m.Finished.UTC().Format(timestampLayout)
+}
+
+// Sender formats the messages of a run on its own terms, over a transport that is ready.
+type Sender interface {
+	Send(ctx context.Context, t *Task, message Message) error
+}
+
+// A place that shows what a report job tells.
 type Destination interface {
-	// says whether the destination shows the kind of message, so a job that nobody
-	// reports to never reads its plan.
-	Accepts(src *Source, kind MessageKind) bool
-	Send(ctx context.Context, t *Task, src *Source, message Message) error
+	Sender
+	// decides on the configuration alone, so a job that nobody reports to never reads
+	// its plan.
+	Accepts(kind MessageKind) bool
 }
 
-// The kind of message the pipeline tells, which only depends on where it runs.
-func (s *Source) kind() MessageKind {
-	config := s.MergeRequest
-	if config.MergeRequestIid == 0 && config.Branch != "" && config.Branch == config.DefaultBranch {
-		return DeployPlanMessage
+// A destination that reports on merge requests, whose transport is only made once there
+// is one to report on.
+type mergeRequestOutput interface {
+	Accepts(kind MessageKind) bool
+	// says whether the message has anywhere to go, which the outcome of an apply only
+	// has where its plan was told.
+	Reaches(message Message) bool
+	Prepare(client gitlab.ReportAdapter) (Sender, error)
+}
+
+// mergeRequestDestination shares one GitLab client and one lookup of the merge requests
+// between its outputs, and tells none of them when there is no merge request.
+type mergeRequestDestination struct {
+	src     *Source
+	outputs []mergeRequestOutput
+}
+
+func (d mergeRequestDestination) Accepts(kind MessageKind) bool {
+	return slices.ContainsFunc(d.outputs, func(output mergeRequestOutput) bool { return output.Accepts(kind) })
+}
+
+func (d mergeRequestDestination) Send(ctx context.Context, t *Task, message Message) error {
+	outputs := slices.DeleteFunc(slices.Clone(d.outputs), func(output mergeRequestOutput) bool {
+		return !output.Accepts(message.Kind) || !output.Reaches(message)
+	})
+	if len(outputs) == 0 {
+		return nil
 	}
 
-	return PlanMessage
-}
+	config := d.src.MergeRequest
 
-func (s *Source) accepts(kind MessageKind) bool {
-	for _, destination := range s.Destinations {
-		if destination.Accepts(s, kind) {
-			return true
-		}
-	}
-
-	return false
-}
-
-// send reads the plan and hands it to one destination after the other, and stops at
-// the first that fails.
-func (s *Source) send(ctx context.Context, t *Task, kind MessageKind) error {
-	report, err := s.read(ctx, t)
+	client, err := d.src.GitLabAdapter(config)
 	if err != nil {
 		return err
 	}
 
-	message := Message{Kind: kind, Report: report}
-	for _, destination := range s.Destinations {
-		if !destination.Accepts(s, kind) {
-			continue
-		}
-
-		if err := destination.Send(ctx, t, s, message); err != nil {
+	if message.Kind == PlanMessage {
+		message.MergeRequests = []int64{config.MergeRequestIid}
+	} else {
+		merged, err := gitlab.MergedMergeRequests(ctx, client, config.ProjectId, d.src.Metadata.CommitSha, config.DefaultBranch)
+		if err != nil {
 			return err
 		}
+
+		for _, mergeRequest := range merged {
+			message.MergeRequests = append(message.MergeRequests, mergeRequest.IID)
+		}
+	}
+
+	if len(message.MergeRequests) == 0 {
+		t.Log.Debug("Skipping the deploy report, since no merge request was merged into the commit.")
+
+		return nil
+	}
+
+	var errs []error
+	for _, output := range outputs {
+		sender, err := output.Prepare(client)
+		if err == nil {
+			err = sender.Send(ctx, t, message)
+		}
+
+		if err != nil {
+			if message.Kind != ApplyMessage {
+				return err
+			}
+
+			errs = append(errs, err)
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+// gitLabOutput leaves the whole report in the notes of the merge requests.
+type gitLabOutput struct {
+	src *Source
+}
+
+func (o gitLabOutput) Accepts(kind MessageKind) bool {
+	config := o.src.MergeRequest
+	if kind == PlanMessage {
+		return config.Enabled && config.MergeRequestIid != 0
+	}
+
+	return config.Enabled && config.ProjectId != "" && o.src.Metadata.CommitSha != ""
+}
+
+func (o gitLabOutput) Reaches(Message) bool {
+	return true
+}
+
+func (o gitLabOutput) Prepare(client gitlab.ReportAdapter) (Sender, error) {
+	return gitLabSender{src: o.src, client: client}, nil
+}
+
+type gitLabSender struct {
+	src    *Source
+	client gitlab.ReportAdapter
+}
+
+func (s gitLabSender) Send(ctx context.Context, t *Task, message Message) error {
+	if message.Kind == ApplyMessage {
+		return s.reply(ctx, t, message)
+	}
+
+	// the plan of the default branch takes the place of the preview it was merged with,
+	// so both go by one identifier.
+	config := s.src.MergeRequest
+	config.Identifier = s.src.identifier("")
+	config.LegacyIdentifiers = []string{s.src.identifier(":deploy-planned"), s.src.Metadata.JobName}
+
+	body, err := RenderNote(*message.Report, config.Identifier, s.src.commit())
+	if err != nil {
+		return err
+	}
+
+	if message.Kind == DeployPlanMessage {
+		table, err := s.planned(ctx, t)
+		if err != nil {
+			return err
+		}
+
+		body = table + "\n" + body
+	}
+
+	for _, mergeRequest := range message.MergeRequests {
+		config.MergeRequestIid = mergeRequest
+
+		discussion, err := gitlab.UpsertPlanDiscussion(ctx, s.client, config, body)
+		if err != nil {
+			return err
+		}
+		message.parents.Discussions[mergeRequest] = discussion
+
+		t.Log.Info(fmt.Sprintf("Plan discussion: %s!%d -> %s (identifier: %s)", config.ProjectId, mergeRequest, discussion, config.Identifier))
 	}
 
 	return nil
 }
 
-// GitLabDestination leaves the whole report in the notes of merge requests.
-type GitLabDestination struct{}
+func (s gitLabSender) upsert(ctx context.Context, t *Task, config gitlab.MergeRequestReportConfig, mergeRequests []int64, body string) error {
+	for _, mergeRequest := range mergeRequests {
+		config.MergeRequestIid = mergeRequest
 
-func (GitLabDestination) Accepts(src *Source, kind MessageKind) bool {
-	switch kind {
-	case PlanMessage:
-		return src.MergeRequest.Enabled && src.MergeRequest.MergeRequestIid != 0
-	case DeployPlanMessage:
-		return src.deploying()
-	}
-
-	return false
-}
-
-func (GitLabDestination) Send(ctx context.Context, t *Task, src *Source, message Message) error {
-	switch message.Kind {
-	case PlanMessage:
-		config := src.MergeRequest
-		config.Identifier = src.identifier("")
-		config.LegacyIdentifiers = []string{src.Metadata.JobName}
-
-		body, err := RenderNote(message.Report, config.Identifier, src.commit())
+		result, err := gitlab.UpsertMergeRequestReport(ctx, s.client, config, body)
 		if err != nil {
 			return err
 		}
 
-		notes, err := src.Notes(config)
-		if err != nil {
-			return err
-		}
-
-		result, err := gitlab.UpsertMergeRequestReport(ctx, notes, config, body)
-		if err != nil {
-			return err
-		}
-
-		t.Log.Info(fmt.Sprintf("Merge request report note %s: %d (identifier: %s)",
+		t.Log.Info(fmt.Sprintf("Merge request report note %s: %s!%d -> %d (identifier: %s)",
 			result.Action(),
+			config.ProjectId,
+			mergeRequest,
 			result.NoteId,
 			result.Identifier),
 		)
-
-		return nil
-	case DeployPlanMessage:
-		mergeRequests, err := src.mergeRequests()
-		if err != nil {
-			return err
-		}
-
-		deploy, err := src.pipelineJob(ctx, t, mergeRequests, src.MergeRequest.DeployJob)
-		if err != nil {
-			return err
-		}
-
-		table, err := src.deployTable("ready", "Waiting for the deploy job to run", src.job(), src.other(deploy))
-		if err != nil {
-			return err
-		}
-
-		body, err := RenderNote(message.Report, src.identifier(":deploy-planned"), src.commit())
-		if err != nil {
-			return err
-		}
-
-		return src.announce(ctx, t, mergeRequests, table+"\n"+body, ":deploy-planned")
 	}
 
 	return nil
 }
 
-// SlackDestination tells a channel the counts of a plan and where its job is, but never
-// a resource or a value, since a channel reaches people the project may not.
-type SlackDestination struct {
-	Config  slack.Config
-	Posters slack.PosterFactory
+// slackOutput tells a channel the counts of a plan and where its job is, but never a
+// resource or a value, since a channel reaches people the project may not.
+type slackOutput struct {
+	src *Source
 }
 
-// The credentials are protected variables, so the pipelines of unprotected refs, such as
-// the ones of merge requests, have none to post with.
-func (d SlackDestination) Accepts(*Source, MessageKind) bool {
-	return d.Config.Configured()
+// A merge runs a push pipeline of the protected default branch, but so does a direct
+// push, which only the merge requests merged into the commit tell apart.
+func (o slackOutput) Accepts(kind MessageKind) bool {
+	config := o.src.Slack
+
+	// a webhook has no way to reply, so it is only ever told of the plan.
+	replies := kind == ApplyMessage && config.Token != "" && config.Channel != ""
+
+	return (kind == DeployPlanMessage || replies) && config.Configured() &&
+		config.PipelineSource == "push" && config.RefProtected &&
+		o.src.MergeRequest.ProjectId != "" && o.src.MergeRequest.Token != "" && o.src.Metadata.CommitSha != ""
 }
 
-func (d SlackDestination) Send(ctx context.Context, t *Task, src *Source, message Message) error {
-	poster, err := d.Posters(d.Config)
+func (o slackOutput) Reaches(message Message) bool {
+	return message.Kind != ApplyMessage || message.parents.Slack.Channel == o.src.Slack.Channel
+}
+
+func (o slackOutput) Prepare(gitlab.ReportAdapter) (Sender, error) {
+	adapter, err := o.src.SlackAdapter(o.src.Slack)
 	if err != nil {
-		return err
+		return nil, fmt.Errorf("prepare the Slack report: %w", err)
 	}
 
-	if err := poster.Post(ctx, slackText(src.Metadata, message)); err != nil {
+	return slackSender{src: o.src, adapter: adapter}, nil
+}
+
+type slackSender struct {
+	src     *Source
+	adapter slack.Adapter
+}
+
+func (s slackSender) Send(ctx context.Context, t *Task, message Message) error {
+	if message.Kind == ApplyMessage {
+		outcome, status := message.outcome()
+		reply := slackMessage(s.src.Metadata, s.src.Labels.Apply+" "+outcome)
+		reply.Note = fmt.Sprintf("%s. Finished at %s.", status, message.finished())
+		reply.Failed = message.Failed
+		reply.ThreadTS = message.parents.Slack.Thread
+
+		if _, err := s.adapter.Send(ctx, reply); err != nil {
+			return fmt.Errorf("reply to the plan summary on Slack: %w", err)
+		}
+
+		t.Log.Info("Replied to the plan summary on Slack.")
+
+		return nil
+	}
+
+	thread, err := s.adapter.Send(ctx, slackPlan(s.src.Metadata, *message.Report))
+	if err != nil {
 		return fmt.Errorf("post the plan summary to Slack: %w", err)
+	}
+
+	if thread != "" {
+		message.parents.Slack = handoffSlack{Channel: s.src.Slack.Channel, Thread: thread}
 	}
 
 	t.Log.Info("Posted the plan summary to Slack.")
@@ -175,46 +298,54 @@ func (d SlackDestination) Send(ctx context.Context, t *Task, src *Source, messag
 	return nil
 }
 
-func slackText(metadata Metadata, message Message) string {
-	report := message.Report
-	title := cmp.Or(report.Title, "Plan report")
+func slackMessage(metadata Metadata, title string) slack.Message {
+	message := slack.Message{Title: title}
 	if metadata.Target != "" {
-		title += fmt.Sprintf(" for `%s`", strings.ReplaceAll(metadata.Target, "`", "'"))
+		message.Title += " for " + metadata.Target
 	}
-	if message.Kind == DeployPlanMessage {
-		title += " on the default branch"
+	message.Title += " on the default branch"
+
+	if metadata.JobUrl != "" {
+		message.LinkLabel, message.LinkURL = "Open the job", metadata.JobUrl
+	} else if metadata.PipelineUrl != "" {
+		message.LinkLabel, message.LinkURL = "Open the pipeline", metadata.PipelineUrl
 	}
+
+	return message
+}
+
+func slackPlan(metadata Metadata, report Report) slack.Message {
+	message := slackMessage(metadata, cmp.Or(report.Title, "Plan report"))
 
 	var resources, components []string
 	for _, action := range report.Actions {
 		physical, groups := splitComponents(action.Resources)
 		if len(physical) > 0 {
-			resources = append(resources, fmt.Sprintf("%s: %d", slack.Escape(action.Action), len(physical)))
+			resources = append(resources, fmt.Sprintf("%s: %d", action.Action, len(physical)))
 		}
 		if len(groups) > 0 {
-			components = append(components, fmt.Sprintf("%s: %d", slack.Escape(action.Action), len(groups)))
+			components = append(components, fmt.Sprintf("%s: %d", action.Action, len(groups)))
+		}
+
+		switch action.Action {
+		case "delete", "replace", "delete-replaced":
+			message.Destructive = message.Destructive || slices.ContainsFunc(physical, func(resource Resource) bool { return !resource.Retained })
 		}
 	}
+	message.Resources = strings.Join(resources, ", ")
+	message.Components = strings.Join(components, ", ")
 
-	lines := []string{"*" + slack.Escape(title) + "*"}
-	if len(resources) > 0 {
-		lines = append(lines, "Resources: "+strings.Join(resources, ", "))
-	}
-	if len(components) > 0 {
-		lines = append(lines, "Components: "+strings.Join(components, ", "))
-	}
-	if !report.HasResources() {
-		if report.HasOutputs() {
-			lines = append(lines, "Only outputs changed.")
-		} else {
-			lines = append(lines, "No changes.")
-		}
-	}
-	if metadata.JobUrl != "" {
-		lines = append(lines, slack.Link(metadata.JobUrl, "Open the job"))
-	} else if metadata.PipelineUrl != "" {
-		lines = append(lines, slack.Link(metadata.PipelineUrl, "Open the pipeline"))
+	label, stamp := report.Metadata.planTimestamp()
+	message.Note = "Planned at " + stamp + "."
+	if label == "Report time" {
+		message.Note = "Reported at " + stamp + "."
 	}
 
-	return strings.Join(lines, "\n")
+	if report.HasOutputs() && !report.HasResources() {
+		message.Note = "Only outputs changed. " + message.Note
+	} else if !report.HasResources() {
+		message.Note = "No changes. " + message.Note
+	}
+
+	return message
 }

@@ -7,6 +7,7 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/urfave/cli/v3"
 
+	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/pulumi/setup"
 	"gitlab.kilic.dev/devops/pipes/pulumi/stack"
 	"gitlab.kilic.dev/devops/pipes/tests/fixtures"
@@ -32,8 +33,22 @@ var _ = Describe("Pulumi preview tasks", func() {
 		})
 	})
 
+	It("still knows the merge request of the pipeline once its report is skipped", func() {
+		seed("main", ".")
+		*P = Pipe{Plan: "plan.json", MergeRequestReport: gitlab.MergeRequestReportConfig{Enabled: true, MergeRequestIid: 7}}
+
+		Expect(fixtures.Cli(fixtures.Runner(), tests.TaskListCli{
+			AppName:     "pipe-pulumi",
+			CommandName: "preview",
+			TaskLists:   []tests.TaskListFactory{func(p *Plumber, _ *cli.Command) *TaskList { return New(p) }},
+		}).Run()).To(Succeed())
+
+		Expect(C.Report.MergeRequest.Enabled).To(BeFalse())
+		Expect(C.Report.MergeRequest.MergeRequestIid).To(Equal(int64(7)))
+	})
+
 	Describe("Pulumi preview", func() {
-		// only the preview task runs, since the report tasks that follow it would reach
+		// only the preview task runs, since the report task that follows it would reach
 		// for a plan file the stubbed command never wrote.
 		run := func(runner *tests.TestingCommandRunner, environment map[string]string) error {
 			GinkgoHelper()

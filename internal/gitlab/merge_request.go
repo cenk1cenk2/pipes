@@ -165,12 +165,12 @@ func CloseMergeRequests(
 // of that branch reports back to once it acted on what they merged.
 func MergedMergeRequests(
 	ctx context.Context,
-	mergeRequests MergeRequestsAdapter,
+	commits CommitsAdapter,
 	project string,
 	sha string,
 	target string,
 ) ([]*clientgitlab.BasicMergeRequest, error) {
-	listed, _, err := mergeRequests.ListMergeRequestsByCommit(project, sha, clientgitlab.WithContext(ctx))
+	listed, _, err := commits.ListMergeRequestsByCommit(project, sha, clientgitlab.WithContext(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("list GitLab merge requests of the commit %s: %w", sha, err)
 	}

@@ -24,6 +24,7 @@ var (
 	channelId = regexp.MustCompile(`^[CDG][A-Z0-9]+$`)
 	// the error codes of the Web API, the only part of an answer a failure names.
 	errorCode = regexp.MustCompile(`^[a-z_]{1,64}$`)
+	messageTs = regexp.MustCompile(`^[0-9]+\.[0-9]+$`)
 )
 
 // Config is whether a job posts to Slack, and where: a channel through the bot token of
@@ -33,6 +34,9 @@ type Config struct {
 	WebhookUrl string
 	Token      string
 	Channel    string
+	// what the runner says of the pipeline, which decides whether it is one to post for.
+	PipelineSource string
+	RefProtected   bool
 }
 
 // Configured says whether the job has anywhere to post, which a token without its
@@ -45,18 +49,16 @@ func (c Config) app() bool {
 	return c.Token != "" && c.Channel != ""
 }
 
-// Poster sends the text of one message.
-type Poster interface {
-	Post(ctx context.Context, text string) error
+// Adapter posts messages to the one channel its configuration names.
+type Adapter interface {
+	// Send returns the timestamp a reply names as its thread, which is empty for a
+	// webhook, since Slack does not tell it.
+	Send(ctx context.Context, message Message) (string, error)
 }
 
-// Dials only when a message is actually going to be sent, so a job that never sends
-// one never needs credentials that parse.
-type PosterFactory func(config Config) (Poster, error)
-
-// NewPoster posts through the app once it has its token and its channel, and through
+// NewAdapter posts through the app once it has its token and its channel, and through
 // the webhook otherwise, so each message is posted once.
-func NewPoster(config Config) (Poster, error) {
+func NewAdapter(config Config) (Adapter, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
 	if config.app() {
 		return newApp(config, client, postMessageUrl)
@@ -72,7 +74,7 @@ type app struct {
 	client  *http.Client
 }
 
-func newApp(config Config, client *http.Client, endpoint string) (Poster, error) {
+func newApp(config Config, client *http.Client, endpoint string) (Adapter, error) {
 	if !strings.HasPrefix(config.Token, "xoxb-") {
 		return nil, errors.New("the Slack token is not the bot token of an app")
 	}
@@ -84,45 +86,59 @@ func newApp(config Config, client *http.Client, endpoint string) (Poster, error)
 	return &app{token: config.Token, channel: config.Channel, url: endpoint, client: client}, nil
 }
 
-func (a *app) Post(ctx context.Context, text string) error {
-	body, err := json.Marshal(struct {
-		Channel string `json:"channel"`
-		Text    string `json:"text"`
-	}{Channel: a.channel, Text: text})
+func (a *app) Send(ctx context.Context, message Message) (string, error) {
+	if message.ThreadTS != "" && !messageTs.MatchString(message.ThreadTS) {
+		return "", errors.New("the Slack thread is not a message timestamp")
+	}
+
+	body, err := message.encode(a.channel)
 	if err != nil {
-		return fmt.Errorf("encode the Slack message: %w", err)
+		return "", err
 	}
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, a.url, bytes.NewReader(body))
 	if err != nil {
-		return errors.New("the Slack API URL is not usable")
+		return "", errors.New("the Slack API URL is not usable")
 	}
 	request.Header.Set("Content-Type", "application/json; charset=utf-8")
 	request.Header.Set("Authorization", "Bearer "+a.token)
 
 	data, err := send(a.client, request)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	// the Web API answers a refused message with status 200 as well.
 	var answer struct {
-		Ok    bool   `json:"ok"`
-		Error string `json:"error"`
+		Ok      bool   `json:"ok"`
+		Error   string `json:"error"`
+		Ts      string `json:"ts"`
+		Message struct {
+			ThreadTs string `json:"thread_ts"`
+		} `json:"message"`
 	}
 	if err := json.Unmarshal(data, &answer); err != nil {
-		return errors.New("Slack answered with a body that is not readable")
+		return "", errors.New("Slack answered with a body that is not readable")
 	}
 
 	if !answer.Ok {
 		if errorCode.MatchString(answer.Error) {
-			return fmt.Errorf("Slack refused the message: %s", answer.Error)
+			return "", fmt.Errorf("Slack refused the message: %s", answer.Error)
 		}
 
-		return errors.New("Slack refused the message")
+		return "", errors.New("Slack refused the message")
 	}
 
-	return nil
+	// Slack posts a reply to a deleted message to the channel and still answers ok.
+	if message.ThreadTS != "" && answer.Message.ThreadTs != message.ThreadTS {
+		return "", errors.New("Slack posted the reply outside of its thread")
+	}
+
+	if !messageTs.MatchString(answer.Ts) {
+		return "", errors.New("Slack posted the message without a usable timestamp")
+	}
+
+	return answer.Ts, nil
 }
 
 type webhook struct {
@@ -130,7 +146,7 @@ type webhook struct {
 	client *http.Client
 }
 
-func newWebhook(config Config, client *http.Client) (Poster, error) {
+func newWebhook(config Config, client *http.Client) (Adapter, error) {
 	parsed, err := url.Parse(config.WebhookUrl)
 	if config.WebhookUrl == "" || err != nil || parsed.Scheme != "https" || parsed.Host == "" {
 		return nil, errors.New("the Slack webhook URL is not an https URL")
@@ -139,23 +155,25 @@ func newWebhook(config Config, client *http.Client) (Poster, error) {
 	return &webhook{url: config.WebhookUrl, client: client}, nil
 }
 
-func (w *webhook) Post(ctx context.Context, text string) error {
-	body, err := json.Marshal(struct {
-		Text string `json:"text"`
-	}{Text: text})
+func (w *webhook) Send(ctx context.Context, message Message) (string, error) {
+	if message.ThreadTS != "" {
+		return "", errors.New("a Slack webhook can not reply to a message")
+	}
+
+	body, err := message.encode("")
 	if err != nil {
-		return fmt.Errorf("encode the Slack message: %w", err)
+		return "", err
 	}
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, w.url, bytes.NewReader(body))
 	if err != nil {
-		return errors.New("the Slack webhook URL is not usable")
+		return "", errors.New("the Slack webhook URL is not usable")
 	}
 	request.Header.Set("Content-Type", "application/json")
 
 	_, err = send(w.client, request)
 
-	return err
+	return "", err
 }
 
 // send makes the request and reads at most 64 KiB of what Slack answers, which only a
@@ -178,21 +196,4 @@ func send(client *http.Client, request *http.Request) ([]byte, error) {
 	}
 
 	return data, nil
-}
-
-// Escape keeps text from reading as Slack markup, such as a mention or a link.
-func Escape(text string) string {
-	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(text)
-}
-
-// Link writes a link to an http or https URL, or the label alone for anything else,
-// since a URL that carries markup characters would end the link early.
-func Link(target string, label string) string {
-	parsed, err := url.Parse(target)
-	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" ||
-		strings.ContainsAny(target, "<>| \t\r\n") {
-		return Escape(label)
-	}
-
-	return fmt.Sprintf("<%s|%s>", strings.ReplaceAll(target, "&", "&amp;"), strings.ReplaceAll(Escape(label), "|", "¦"))
 }

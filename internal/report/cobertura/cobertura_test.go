@@ -12,6 +12,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"gitlab.kilic.dev/devops/pipes/internal/report/cobertura"
+	mockcobertura "gitlab.kilic.dev/devops/pipes/internal/test/mocks/cobertura"
 )
 
 var _ = Describe("GoProfileConverter", func() {
@@ -143,27 +144,13 @@ var _ = Describe("Source", func() {
 	})
 
 	It("hands every directory's own paths to the adapter it was given", func() {
+		adapter := mockcobertura.NewMockConverterAdapter(GinkgoT())
 		for _, module := range modules {
-			Expect(os.WriteFile(filepath.Join(module, "coverage.out"), []byte("mode: set\n"), 0o600)).To(Succeed())
+			input := filepath.Join(module, "coverage.out")
+			Expect(os.WriteFile(input, []byte("mode: set\n"), 0o600)).To(Succeed())
+			adapter.EXPECT().Convert(input, filepath.Join(module, "cobertura.xml"), module).Return(nil).Once()
 		}
-		adapter := &recordingAdapter{}
 
 		Expect(convert(cobertura.Source{Adapter: adapter, Input: "coverage.out", Output: "cobertura.xml", Dirs: modules})).To(Succeed())
-
-		Expect(adapter.calls).To(Equal([][3]string{
-			{filepath.Join(modules[0], "coverage.out"), filepath.Join(modules[0], "cobertura.xml"), modules[0]},
-			{filepath.Join(modules[1], "coverage.out"), filepath.Join(modules[1], "cobertura.xml"), modules[1]},
-		}))
 	})
 })
-
-// records what the task asks of it instead of converting anything.
-type recordingAdapter struct {
-	calls [][3]string
-}
-
-func (a *recordingAdapter) Convert(input string, output string, dir string) error {
-	a.calls = append(a.calls, [3]string{input, output, dir})
-
-	return nil
-}

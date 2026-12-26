@@ -23,7 +23,7 @@ func NewFlags(opts Options) []cli.Flag {
 			Sources: cli.NewValueSourceChain(
 				cli.EnvVar("SLACK_REPORT_ENABLED"),
 			),
-			Usage:       "Post the counts of the plan to Slack, without any resource or value, once a Slack app token and channel or a webhook URL is set.",
+			Usage:       "Post plan counts and threaded deployment results to Slack after a merge to the protected default branch. Requires GitLab API access. Webhooks only post plans.",
 			Required:    false,
 			Value:       true,
 			Destination: &opts.Destination.Enabled,
@@ -35,7 +35,7 @@ func NewFlags(opts Options) []cli.Flag {
 			Sources: cli.NewValueSourceChain(
 				cli.EnvVar("SLACK_REPORT_WEBHOOK_URL"),
 			),
-			Usage:       "Slack incoming webhook URL to post the plan counts to, which is a secret. Used only without a Slack app token and channel.",
+			Usage:       "Secret incoming webhook URL for plan summaries only. Used when no bot token and channel are configured.",
 			Required:    false,
 			Value:       "",
 			Destination: &opts.Destination.WebhookUrl,
@@ -47,7 +47,7 @@ func NewFlags(opts Options) []cli.Flag {
 			Sources: cli.NewValueSourceChain(
 				cli.EnvVar("SLACK_REPORT_TOKEN"),
 			),
-			Usage:       "Bot token (xoxb) of the Slack app with chat:write that posts the plan counts to the channel, which is a secret.",
+			Usage:       "Secret Slack bot token (xoxb) with chat:write for plan summaries and threaded deployment results.",
 			Required:    false,
 			Value:       "",
 			Destination: &opts.Destination.Token,
@@ -59,10 +59,37 @@ func NewFlags(opts Options) []cli.Flag {
 			Sources: cli.NewValueSourceChain(
 				cli.EnvVar("SLACK_REPORT_CHANNEL"),
 			),
-			Usage:       "ID of the Slack channel the app posts the plan counts to, such as C0123456789.",
+			Usage:       "Slack channel ID for plan summaries and deployment replies, such as C0123456789. Use the same channel in both jobs.",
 			Required:    false,
 			Value:       "",
 			Destination: &opts.Destination.Channel,
+		},
+
+		// the runner exports these, so they are hidden instead of offered as settings.
+		&cli.StringFlag{
+			Category: CategorySlackReport,
+			Name:     "slack-report.pipeline-source",
+			Sources: cli.NewValueSourceChain(
+				cli.EnvVar("CI_PIPELINE_SOURCE"),
+			),
+			Usage:       "GitLab CI pipeline source, since only push pipelines post the plan counts.",
+			Required:    false,
+			Hidden:      true,
+			Value:       "",
+			Destination: &opts.Destination.PipelineSource,
+		},
+
+		&cli.BoolFlag{
+			Category: CategorySlackReport,
+			Name:     "slack-report.ref-protected",
+			Sources: cli.NewValueSourceChain(
+				cli.EnvVar("CI_COMMIT_REF_PROTECTED"),
+			),
+			Usage:       "Whether the ref of the pipeline is protected, since only protected refs post the plan counts.",
+			Required:    false,
+			Hidden:      true,
+			Value:       false,
+			Destination: &opts.Destination.RefProtected,
 		},
 	}
 }

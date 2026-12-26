@@ -50,18 +50,16 @@ func ReportSource(p Pipe) terraform.Source {
 		},
 		Summary:        terraform.Summarize,
 		SummaryOutput:  p.Summary.Output,
+		PlanOutput:     p.Plan,
 		Cwd:            setup.C.Cwd,
 		MergeRequest:   p.MergeRequestReport,
-		Notes:          gitlab.NewNotes,
-		MergeRequests:  gitlab.NewMergeRequests,
+		Slack:          p.SlackReport,
+		GitLabAdapter:  gitlab.NewReportAdapter,
+		SlackAdapter:   slack.NewAdapter,
 		Discriminators: pulumiReportDiscriminators,
 		Metadata:       metadata,
 		Labels:         reportLabels,
 		Log:            p.ReportLog,
-		Destinations: []terraform.Destination{
-			terraform.GitLabDestination{},
-			terraform.SlackDestination{Config: p.SlackReport, Posters: slack.NewPoster},
-		},
 	}
 }
 
