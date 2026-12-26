@@ -17,7 +17,7 @@ import (
 //go:embed assets/deploy.md.gotmpl
 var deployTemplate string
 
-// What the deploy table on top of either note renders, with the job cells already
+// What the deploy table of the note an apply leaves renders, with the job cells already
 // written as links.
 type deployView struct {
 	Title     string
@@ -34,15 +34,37 @@ type deployView struct {
 
 // The plan of the default branch goes on the merge requests merged into its commit, with
 // the job that deploys it, since their own report was planned against the state before
-// every other merge and drift in the meantime.
-func (s gitLabSender) planned(ctx context.Context, t *Task) (string, error) {
+// every other merge and drift in the meantime. Its branch and jobs join the metadata of
+// the plan under one heading, so the note names every field once.
+func (s gitLabSender) planned(ctx context.Context, t *Task, report Report, note string) (string, error) {
 	deploy, err := s.pipelineJob(ctx, t, s.src.MergeRequest.DeployJob)
 	if err != nil {
 		return "", err
 	}
 
+	// the job knows what the plan it reads may not.
+	metadata, own := &report.Metadata, s.src.Metadata
+	report.Labels.Target = cmp.Or(report.Labels.Target, s.src.Labels.Target)
+	metadata.Target = cmp.Or(metadata.Target, own.Target)
+	metadata.PipelineId = cmp.Or(metadata.PipelineId, own.PipelineId)
+	metadata.PipelineUrl = cmp.Or(metadata.PipelineUrl, own.PipelineUrl)
+	metadata.CommitSha = cmp.Or(metadata.CommitSha, own.CommitSha)
+	metadata.CommitShortSha = cmp.Or(metadata.CommitShortSha, own.CommitShortSha)
+
+	view := newNoteView(report, note, s.src.commit())
+	view.Title = s.src.deployTitle("planned")
 	// the plan outlives the deploy, so it never claims where the deploy stands.
-	return s.src.deployTable("planned", "Plan generated. Deploy results appear in this thread.", "", s.src.job(), s.src.other(deploy))
+	view.Deploy = &deployRows{
+		Status:    "Plan generated. Deploy results appear in this thread.",
+		Branch:    s.src.MergeRequest.DefaultBranch,
+		PlanJob:   s.src.job(),
+		DeployJob: s.src.other(deploy),
+	}
+	if view.TimeLabel == "" {
+		view.TimeLabel, view.Metadata.PlanTime = report.Metadata.planTimestamp()
+	}
+
+	return renderReport(view)
 }
 
 // reply tells the outcome of an attempt under the plan it applied. A merge request whose
@@ -158,7 +180,7 @@ func (s gitLabSender) pipelineJob(ctx context.Context, t *Task, name string) (*c
 
 func (s *Source) deployTable(outcome string, status string, finished string, planJob string, deployJob string) (string, error) {
 	view := deployView{
-		Title:     fmt.Sprintf("%s %s on %s%s", s.Labels.Apply, outcome, code(s.MergeRequest.DefaultBranch), s.target()),
+		Title:     s.deployTitle(outcome),
 		Status:    status,
 		Finished:  finished,
 		Branch:    s.MergeRequest.DefaultBranch,
@@ -173,6 +195,10 @@ func (s *Source) deployTable(outcome string, status string, finished string, pla
 	}
 
 	return InlineTemplate(deployTemplate, view, template.FuncMap{"cell": cell})
+}
+
+func (s *Source) deployTitle(outcome string) string {
+	return fmt.Sprintf("%s %s on %s%s", s.Labels.Apply, outcome, code(s.MergeRequest.DefaultBranch), s.target())
 }
 
 // The note the report goes into, which is one per merge request for each identifier.

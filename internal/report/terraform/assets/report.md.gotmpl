@@ -37,21 +37,26 @@ No changes detected.
 {{- else -}}
 ## {{ .Title }}
 
-This report carries the plan metadata, the action planned for every resource with the attribute values the plan proposes for it, and the names of the outputs that change. Values the tool marks as sensitive or secret are redacted, values only known after apply are marked as such, and output values are not included.
-
-{{- if .Metadata.Any }}
+{{- if or .Metadata.Any .Deploy }}
 
 ### Metadata
 
 | Field | Value |
 | --- | --- |
+{{- with .Deploy }}
+| Status | {{ .Status | cell }} |
+| Branch | `{{ .Branch | cell }}` |
+{{- end }}
 {{- if .Metadata.Target }}
 | {{ .Labels.Target }} | `{{ .Metadata.Target | cell }}` |
 {{- end }}
 {{- if .Metadata.Cwd }}
 | Working directory | `{{ .Metadata.Cwd | cell }}` |
 {{- end }}
-{{- if .Metadata.JobName }}
+{{- if .Deploy }}
+| Plan job | {{ .Deploy.PlanJob | cell }} |
+| Deploy job | {{ .Deploy.DeployJob | cell }} |
+{{- else if .Metadata.JobName }}
 | Job | {{ if .Metadata.JobUrl }}[{{ .Metadata.JobName | cell }}]({{ .Metadata.JobUrl | cell }}){{ else }}`{{ .Metadata.JobName | cell }}`{{ end }} |
 {{- else if .Metadata.JobUrl }}
 | Job | [{{ .Metadata.JobUrl | cell }}]({{ .Metadata.JobUrl | cell }}) |

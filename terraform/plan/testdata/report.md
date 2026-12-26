@@ -1,7 +1,5 @@
 ## Terraform plan report
 
-This report carries the plan metadata, the action planned for every resource with the attribute values the plan proposes for it, and the names of the outputs that change. Values the tool marks as sensitive or secret are redacted, values only known after apply are marked as such, and output values are not included.
-
 ### Metadata
 
 | Field | Value |
