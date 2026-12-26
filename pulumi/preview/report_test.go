@@ -142,11 +142,9 @@ var _ = Describe("Pulumi plan merge request report", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(report.Metadata.PlanSchema).To(Equal("1"))
-		Expect(report.Total()).To(Equal(3))
-		Expect(report.Actions).To(HaveLen(3))
+		Expect(report.Total()).To(Equal(1))
+		Expect(report.Actions).To(HaveLen(1))
 		Expect(report.Actions[0].Action).To(Equal("replace"))
-		Expect(report.Actions[1].Action).To(Equal("create-replacement"))
-		Expect(report.Actions[2].Action).To(Equal("delete-replaced"))
 
 		for _, action := range report.Actions {
 			worker := resource(action, "urn:pulumi:stage::example::aws:lambda/function:Function::worker")
@@ -196,9 +194,11 @@ var _ = Describe("Pulumi plan merge request report", func() {
 		Entry("an update", `["update"]`, []string{"update"}, ""),
 		Entry("a delete", `["delete"]`, []string{"delete"}, ""),
 		Entry("a replacement that creates first", `["create-replacement", "replace", "delete-replaced"]`,
-			[]string{"replace", "create-replacement", "delete-replaced"}, "create before delete"),
+			[]string{"replace"}, "create before delete"),
 		Entry("a replacement that deletes first", `["delete-replaced", "replace", "create-replacement"]`,
-			[]string{"replace", "create-replacement", "delete-replaced"}, "delete before create"),
+			[]string{"replace"}, "delete before create"),
+		Entry("a standalone cleanup", `["delete-replaced"]`, []string{"delete-replaced"}, ""),
+		Entry("a paired replacement without a separate marker", `["create-replacement", "delete-replaced"]`, []string{"replace"}, "create before delete"),
 		Entry("an import", `["import"]`, []string{"import"}, ""),
 		Entry("an import replacement", `["import-replacement"]`, []string{"import-replacement"}, ""),
 		Entry("a read", `["read"]`, []string{"read"}, ""),
@@ -329,13 +329,13 @@ var _ = Describe("Pulumi plan merge request report", func() {
 		Expect(names).To(Equal([]string{"create", "import", "update"}))
 
 		project := "urn:pulumi:default::gitlab::gitlab:index/project:Project::project-11"
-		for _, action := range report.Actions[1:] {
-			Expect(resource(action, project).Changes).To(Equal([]terraform.Change{
-				{Name: "archiveOnDestroy", Action: create, After: "true"},
-				{Name: "resourceGroupDefaultProcessMode", Action: terraform.ChangeUpdate, After: `"oldest_first"`},
-				{Name: "squashCommitTemplate", Action: create, After: "<<-EOT\n  %{title}\n\n  %{all_commits}\nEOT"},
-			}))
-		}
+		Expect(report.Actions[1].Resources).To(HaveLen(1))
+		Expect(resource(report.Actions[2], project).Detail).To(Equal("import"))
+		Expect(resource(report.Actions[2], project).Changes).To(Equal([]terraform.Change{
+			{Name: "archiveOnDestroy", Action: create, After: "true"},
+			{Name: "resourceGroupDefaultProcessMode", Action: terraform.ChangeUpdate, After: `"oldest_first"`},
+			{Name: "squashCommitTemplate", Action: create, After: "<<-EOT\n  %{title}\n\n  %{all_commits}\nEOT"},
+		}))
 
 		// an import without changes records no step at all.
 		Expect(resource(report.Actions[1], "urn:pulumi:default::gitlab::gitlab:index/project:Project::project-12").Changes).To(BeEmpty())
@@ -357,10 +357,10 @@ var _ = Describe("Pulumi plan merge request report", func() {
 		Expect(body).To(ContainSubstring("| `-/+ replace` | 1 | 1 |"))
 		Expect(body).To(ContainSubstring(
 			"<summary><code>-/+ replace</code> <code>aws:lambda/function:Function/worker</code> " +
-				"(<code>urn:pulumi:stage::example::aws:lambda/function:Function::worker</code>) (create before delete)</summary>\n\n```diff\n-/+ replace\n",
+				"(<code>urn:pulumi:stage::example::aws:lambda/function:Function::worker</code>) (create before delete)</summary>",
 		))
-		Expect(body).To(ContainSubstring("<summary><code>+ create-replacement</code>"))
-		Expect(body).To(ContainSubstring("<summary><code>- delete-replaced</code>"))
+		Expect(strings.Count(body, "~ runtime:")).To(Equal(1))
+		Expect(strings.Count(body, "`arn`")).To(Equal(1))
 	})
 
 	Describe("attribute diff", func() {

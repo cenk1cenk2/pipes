@@ -8,12 +8,15 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
+	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
 )
 
 type parentIndex map[resource.URN]planNode
 
 type planNode struct {
 	old       stateResource
+	previous  resource.URN
+	replaced  bool
 	parent    resource.URN
 	component bool
 	label     string
@@ -41,17 +44,18 @@ func resolveParents(plan apitype.DeploymentPlanV1, state map[string]stateResourc
 		if !found {
 			for _, alias := range previousURNs(urn, goal) {
 				old, exists := state[string(alias)]
-				if !exists {
-					continue
-				}
 				if previous, planned := plan.ResourcePlans[alias]; planned {
 					if previous.Goal != nil || len(previous.Steps) != 1 || previous.Steps[0] != "delete-replaced" {
 						continue
 					}
 					original := parents[alias]
 					original.parent = goal.Parent
+					original.replaced = slices.Contains(entry.Steps, "replace") && slices.Contains(entry.Steps, "create-replacement")
 					parents[alias] = original
+				} else if !exists {
+					continue
 				}
+				node.previous = alias
 				node.old = old
 				break
 			}
@@ -103,18 +107,21 @@ func reportLabel(value any) string {
 	return strings.Join(strings.Fields(label), " ")
 }
 
-func (parents parentIndex) group(urn resource.URN) string {
+func (parents parentIndex) path(urn resource.URN) []terraform.Parent {
+	var path []terraform.Parent
 	seen := map[resource.URN]bool{urn: true}
-	for parent := parents[urn].parent; parent != "" && !seen[parent]; parent = parents[parent].parent {
-		seen[parent] = true
-		if parents[parent].component {
-			return parents.name(parent)
+	for parent := parents[urn].parent; parent.IsValid() && parent.Type() != resource.RootStackType; parent = parents[parent].parent {
+		if seen[parent] {
+			return nil
 		}
+		seen[parent] = true
+		path = append(path, terraform.Parent{Key: string(parent), Name: parents.name(parent)})
 	}
-	return ""
+	slices.Reverse(path)
+
+	return path
 }
 
-// The name of a component, after the label it reports with.
 func (parents parentIndex) name(urn resource.URN) string {
 	name := pulumiResourceName(string(urn.Type()), urn.Name())
 	if label := parents[urn].label; label != "" {

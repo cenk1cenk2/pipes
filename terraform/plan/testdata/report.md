@@ -37,7 +37,6 @@ Total planned actions: 5.
 <summary><code>+ create</code> <code>aws_s3_bucket.logs</code></summary>
 
 ```diff
-+ create
 + arn: (known after apply)
 + bucket: (sensitive value)
 + cors_rule:
@@ -61,7 +60,6 @@ Total planned actions: 5.
 <summary><code>~ update</code> <code>aws_instance.web</code></summary>
 
 ```diff
-~ update
 - instance_type: "t3.micro"
 + instance_type: "t3.small"
 - user_data: (sensitive value)
@@ -76,7 +74,6 @@ Total planned actions: 5.
 <summary><code>-/+ replace</code> <code>aws_db_instance.main</code> (destroy before create)</summary>
 
 ```diff
--/+ replace
 - engine_version: "15"
 + engine_version: "16" # forces replacement
 - password: (sensitive value)
@@ -91,7 +88,6 @@ Total planned actions: 5.
 <summary><code>&gt; move</code> <code>aws_sqs_queue.jobs</code> (moved from <code>aws_sqs_queue.legacy_jobs</code>)</summary>
 
 ```diff
-> move
 No attribute changes.
 ```
 
@@ -103,7 +99,6 @@ No attribute changes.
 <summary><code>&lt;= read</code> <code>data.aws_caller_identity.current</code></summary>
 
 ```diff
-<= read
 + account_id: (sensitive value)
 ```
 

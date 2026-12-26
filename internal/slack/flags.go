@@ -23,7 +23,7 @@ func NewFlags(opts Options) []cli.Flag {
 			Sources: cli.NewValueSourceChain(
 				cli.EnvVar("SLACK_REPORT_ENABLED"),
 			),
-			Usage:       "Post plan counts and threaded deployment results to Slack after a merge to the protected default branch. Requires GitLab API access. For child pipelines, pass CI_PARENT_PIPELINE_ID from the push pipeline's trigger job. Webhooks only post plans.",
+			Usage:       "Update the Slack message with the deployment outcome and keep planned resources and apply attempts in its thread after a merge to the protected default branch. Requires GitLab API access. For child pipelines, pass CI_PARENT_PIPELINE_ID from the push pipeline's trigger job. Webhooks only post plan counts.",
 			Required:    false,
 			Value:       true,
 			Destination: &opts.Destination.Enabled,

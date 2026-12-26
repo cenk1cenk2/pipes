@@ -29,7 +29,6 @@ Total planned actions: 2.
 <summary><code>+ create</code> <code>aws:s3/bucket:Bucket/logs</code> (<code>urn:pulumi:dev::example::aws:s3/bucket:Bucket::logs</code>)</summary>
 
 ```diff
-+ create
 + acl: "private"
 + region: [unknown]
 + rules:
@@ -50,7 +49,6 @@ Total planned actions: 2.
 <summary><code>~ update</code> <code>kubernetes:core/v1:ConfigMap/settings</code> (<code>urn:pulumi:dev::example::kubernetes:core/v1:ConfigMap::settings</code>)</summary>
 
 ```diff
-~ update
   data:
 +   level: "debug"
 +   password: [secret]

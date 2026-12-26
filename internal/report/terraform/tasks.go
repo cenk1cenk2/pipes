@@ -74,12 +74,18 @@ func (d logDestination) Accepts(kind MessageKind) bool {
 }
 
 func (d logDestination) Send(_ context.Context, t *Task, message Message) error {
-	body, err := RenderReport(*message.Report, DiffPlan)
+	view := newReportView(*message.Report, DiffPlan)
+	view.Log = true
+	view.Title = d.src.reportTitle(view.Title)
+	view.Branch = d.src.MergeRequest.Branch
+	if view.Branch == "" && d.src.MergeRequest.MergeRequestIid != 0 {
+		view.Branch = os.Getenv("CI_MERGE_REQUEST_SOURCE_BRANCH_NAME")
+	}
+	view.shortenNames()
+	body, err := renderReport(view)
 	if err != nil {
 		return err
 	}
-
-	t.Log.Info("Generating the plan report.")
 
 	return markdown.Log(t.Log, body)
 }

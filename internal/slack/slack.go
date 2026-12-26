@@ -18,7 +18,11 @@ import (
 	"time"
 )
 
-const postMessageUrl = "https://slack.com/api/chat.postMessage"
+const (
+	apiUrl      = "https://slack.com/api/"
+	postMessage = "chat.postMessage"
+	update      = "chat.update"
+)
 
 var (
 	channelId = regexp.MustCompile(`^[CDG][A-Z0-9]+$`)
@@ -56,8 +60,9 @@ func (c Config) app() bool {
 
 // Adapter posts messages to the one channel its configuration names.
 type Adapter interface {
-	// Send returns the timestamp a reply names as its thread, which is empty for a
-	// webhook, since Slack does not tell it.
+	// Send posts the message, or updates the one its UpdateTS names, and returns the
+	// timestamp a reply names as its thread, which is empty for a webhook, since Slack
+	// does not tell it.
 	Send(ctx context.Context, message Message) (string, error)
 }
 
@@ -66,7 +71,7 @@ type Adapter interface {
 func NewAdapter(config Config) (Adapter, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
 	if config.app() {
-		return newApp(config, client, postMessageUrl)
+		return newApp(config, client, apiUrl)
 	}
 
 	return newWebhook(config, client)
@@ -79,6 +84,7 @@ type app struct {
 	client  *http.Client
 }
 
+// newApp calls the methods of the Web API under the given URL, which ends with a slash.
 func newApp(config Config, client *http.Client, endpoint string) (Adapter, error) {
 	if !strings.HasPrefix(config.Token, "xoxb-") {
 		return nil, errors.New("the Slack token is not the bot token of an app")
@@ -96,12 +102,25 @@ func (a *app) Send(ctx context.Context, message Message) (string, error) {
 		return "", errors.New("the Slack thread is not a message timestamp")
 	}
 
+	if message.UpdateTS != "" && !messageTs.MatchString(message.UpdateTS) {
+		return "", errors.New("the Slack message to update is not a message timestamp")
+	}
+
+	if message.UpdateTS != "" && message.ThreadTS != "" {
+		return "", errors.New("a Slack message can not be updated and posted as a reply at once")
+	}
+
+	method := postMessage
+	if message.UpdateTS != "" {
+		method = update
+	}
+
 	body, err := message.encode(a.channel)
 	if err != nil {
 		return "", err
 	}
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, a.url, bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, a.url+method, bytes.NewReader(body))
 	if err != nil {
 		return "", errors.New("the Slack API URL is not usable")
 	}
@@ -134,6 +153,10 @@ func (a *app) Send(ctx context.Context, message Message) (string, error) {
 		return "", errors.New("Slack refused the message")
 	}
 
+	if message.UpdateTS != "" && answer.Ts != message.UpdateTS {
+		return "", errors.New("Slack updated another message than the one it was asked to")
+	}
+
 	// Slack posts a reply to a deleted message to the channel and still answers ok.
 	if message.ThreadTS != "" && answer.Message.ThreadTs != message.ThreadTS {
 		return "", errors.New("Slack posted the reply outside of its thread")
@@ -163,6 +186,10 @@ func newWebhook(config Config, client *http.Client) (Adapter, error) {
 func (w *webhook) Send(ctx context.Context, message Message) (string, error) {
 	if message.ThreadTS != "" {
 		return "", errors.New("a Slack webhook can not reply to a message")
+	}
+
+	if message.UpdateTS != "" {
+		return "", errors.New("a Slack webhook can not update a message")
 	}
 
 	body, err := message.encode("")

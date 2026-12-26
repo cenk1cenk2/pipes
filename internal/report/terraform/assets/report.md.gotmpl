@@ -2,7 +2,82 @@
 <code>{{ .Name | html }}</code>{{ if .Id }} (<code>{{ .Id | html }}</code>){{ end }}{{ if .PreviousName }} (moved from <code>{{ .PreviousName | html }}</code>){{ end }}{{ if .Detail }} ({{ .Detail | html }}){{ end }}
 {{- end -}}
 {{- define "group" -}}
-<code>{{ .Name | html }}</code> ({{ len .Resources }} resource{{ if ne (len .Resources) 1 }}s{{ end }}{{ if .Retained }}, {{ .Retained }} retained on delete{{ end }})
+<code>{{ .Name | html }}</code> ({{ .Count }} resource{{ if ne .Count 1 }}s{{ end }}{{ if .Retained }}, {{ .Retained }} retained on delete{{ end }})
+{{- end -}}
+{{- define "groupSummary" -}}
+{{- if .Name }}{{ template "group" . }}: {{ end }}
+{{- range $index, $resource := .Resources }}{{ if $index }}, {{ end }}`{{ .Name }}`{{ template "qualifiers" . }}{{ end }}
+{{- range $index, $child := .Children }}{{ if or $index $.Resources }}, {{ end }}{{ template "groupSummary" $child }}{{ end }}
+{{- if .Components }}{{ if or .Resources .Children }}, {{ end }}{{ template "components" . }}{{ end }}
+{{- end -}}
+{{- define "qualifiers" -}}
+{{ if .PreviousName }} (moved from `{{ .PreviousName }}`){{ end }}{{ if .Detail }} ({{ .Detail }}){{ end }}
+{{- end -}}
+{{- define "logSummary" -}}
+{{- range .Resources }}
+{{ $.Indent }}- `{{ .Name }}`{{ template "qualifiers" . }}
+{{- end }}
+{{- range .Children }}
+{{ $.Indent }}- `{{ .Name }}` ({{ .Count }}){{ template "logSummary" . }}
+{{- end }}
+{{- if .Components }}
+{{ $.Indent }}- {{ template "components" . }}
+{{- end }}
+{{- end -}}
+{{- define "logDetails" }}
+{{- range .Resources }}
+
+{{ range .Parents }}`{{ .Name }}` / {{ end }}**{{ .Name }}**{{ if .Id }} (`{{ .Id }}`){{ end }}{{ template "qualifiers" . }}{{ if .Component }} (component){{ else }}
+
+{{ .Fence }}diff
+{{ .Diff }}
+{{ .Fence }}
+{{- end }}
+{{- end }}
+{{- end -}}
+{{- define "linkedSummary" -}}
+{{- range .Resources }}
+- [`{{ .Name }}`](#{{ .Anchor }}){{ template "qualifiers" . }}
+{{- end }}
+{{- range .Children }}
+- [{{ template "group" . }}](#{{ .Anchor }})
+{{- end }}
+{{- if .Components }}
+- [{{ template "components" . }}](#{{ (index .Components 0).Anchor }}-components)
+{{- end }}
+{{- end -}}
+{{- define "groupDetails" }}
+{{- if .Name }}
+
+<details open>
+<summary>{{ with .Anchor }}<a name="{{ . }}"></a>{{ end }}{{ template "group" . }}</summary>
+{{- end }}
+{{- range .Resources }}
+
+<details open>
+<summary>{{ if .Anchor }}<a name="{{ .Anchor }}"></a>{{ end }}<code>{{ $.Glyph | html }} {{ $.Action }}</code> {{ template "resource" . }}</summary>
+
+{{ .Fence }}diff
+{{ .Diff }}
+{{ .Fence }}
+
+</details>
+{{- end }}
+{{- range .Children }}{{ template "groupDetails" . }}{{ end }}
+{{- if .Components }}
+
+<details open>
+<summary>{{ with (index .Components 0).Anchor }}<a name="{{ . }}-components"></a>{{ end }}<code>{{ .Glyph | html }} {{ .Action }}</code> {{ template "components" . }}</summary>
+{{ range .Components }}
+- <code>{{ .Name | html }}</code>{{ if .Detail }} ({{ .Detail | html }}){{ end }}
+{{- end }}
+
+</details>
+{{- end }}
+{{- if .Name }}
+
+</details>
+{{- end }}
 {{- end -}}
 {{- define "components" -}}
 {{ len .Components }} component{{ if ne (len .Components) 1 }}s{{ end }}
@@ -18,13 +93,15 @@
 {{- end }}
 
 Total planned actions: {{ .Total }}.
-{{- if .HasResources }}
+{{- if and .HasResources (not .CountsOnly) }}
 {{ range .Actions }}
 {{- if .Count }}
-- `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }}: {{ range $i, $group := .Groups }}{{ if $i }}, {{ end }}
-{{- if and .Name (index .Resources 0).Anchor }}[{{ template "group" . }}](#{{ (index .Resources 0).Anchor }}-group)
-{{- else }}{{ if .Name }}{{ template "group" . }}: {{ end }}{{ range $index, $resource := .Resources }}{{ if $index }}, {{ end }}{{ if $resource.Anchor }}[`{{ $resource.Name }}`](#{{ $resource.Anchor }}){{ else }}`{{ $resource.Name }}`{{ end }}{{ if $resource.PreviousName }} (moved from `{{ $resource.PreviousName }}`){{ end }}{{ if $resource.Detail }} ({{ $resource.Detail }}){{ end }}{{ end }}{{ end }}{{ end }}
-{{- if .Components }}{{ if .Resources }}, {{ end }}{{ if (index .Components 0).Anchor }}[{{ template "components" . }}](#{{ (index .Components 0).Anchor }}-components){{ else }}{{ template "components" . }}{{ end }}{{ end }}
+{{- if or $.Log (index .Resources 0).Anchor }}
+#### `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }} ({{ .Count }})
+{{ if $.Log }}{{ template "logSummary" .Tree }}{{ else }}{{ template "linkedSummary" .Tree }}{{ end }}
+{{ else }}
+- `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }}: {{ template "groupSummary" .Tree }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}
@@ -37,15 +114,14 @@ No changes detected.
 {{- else -}}
 ## {{ .Title }}
 
-{{- if or .Metadata.Any .Deploy }}
+{{- if or .Metadata.Any .Deploy .Branch }}
 
 ### Metadata
 
 | Field | Value |
 | --- | --- |
-{{- with .Deploy }}
-| Status | {{ .Status | cell }} |
-| Branch | `{{ .Branch | cell }}` |
+{{- with .Branch }}
+| Branch | `{{ . | cell }}` |
 {{- end }}
 {{- if .Metadata.Target }}
 | {{ .Labels.Target }} | `{{ .Metadata.Target | cell }}` |
@@ -74,60 +150,34 @@ No changes detected.
 {{- if .Metadata.ToolVersion }}
 | {{ .Labels.ToolVersion }} | `{{ .Metadata.ToolVersion | cell }}` |
 {{- end }}
+{{- if .TimeLabel }}
 | {{ .TimeLabel }} | `{{ .Metadata.PlanTime }}` |
+{{- end }}
 {{- if .Metadata.PlanSchema }}
 | Plan schema version | `{{ .Metadata.PlanSchema | cell }}` |
 {{- end }}
 {{- end }}
+{{- if or .Deploy .Log }}
+
+**Status: Planned**{{ if .CountsOnly }}. {{ with .Deploy.NoteID }}[See the thread](#note_{{ . }}){{ else }}See the thread{{ end }} for details.{{ end }}
+{{- end }}
 
 {{ template "summary" . }}
 
-{{- if .HasResources }}
+{{- if and .HasResources (not .CountsOnly) }}
 
 ### Resources
 
-{{- range $action := .Actions }}
+{{- range .Actions }}
 {{- if .Count }}
 
 #### `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }} ({{ .Count }})
-{{- range .Groups }}
-{{- if .Name }}
-
-<details open>
-<summary>{{ with (index .Resources 0).Anchor }}<a name="{{ . }}-group"></a>{{ end }}{{ template "group" . }}</summary>
-{{- end }}
-{{- range .Resources }}
-
-<details open>
-<summary>{{ if .Anchor }}<a name="{{ .Anchor }}"></a>{{ end }}<code>{{ $action.Glyph | html }} {{ $action.Action }}</code> {{ template "resource" . }}</summary>
-
-{{ .Fence }}diff
-{{ $action.Glyph }} {{ $action.Action }}
-{{ .Diff }}
-{{ .Fence }}
-
-</details>
-{{- end }}
-{{- if .Name }}
-
-</details>
-{{- end }}
-{{- end }}
-{{- if .Components }}
-
-<details>
-<summary>{{ with (index .Components 0).Anchor }}<a name="{{ . }}-components"></a>{{ end }}<code>{{ $action.Glyph | html }} {{ $action.Action }}</code> {{ template "components" . }}</summary>
-{{ range .Components }}
-- <code>{{ .Name | html }}</code>{{ if .Detail }} ({{ .Detail | html }}){{ end }}
-{{- end }}
-
-</details>
-{{- end }}
+{{- if $.Log }}{{ template "logDetails" . }}{{ else }}{{ template "groupDetails" .Tree }}{{ end }}
 {{- end }}
 {{- end }}
 {{- end }}
 
-{{- if .HasOutputs }}
+{{- if and .HasOutputs (not .CountsOnly) }}
 
 ### {{ .Labels.Outputs }}
 

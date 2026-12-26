@@ -25,6 +25,7 @@ type MergeRequestReportConfig struct {
 	// commit instead, since it has none of its own.
 	Branch        string
 	DefaultBranch string
+	SourceBranch  string
 	// the jobs of the pipeline that plan and apply, which the reports on the merged
 	// merge requests link to each other.
 	PlanJob   string

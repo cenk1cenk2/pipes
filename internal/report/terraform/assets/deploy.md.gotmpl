@@ -2,7 +2,6 @@
 
 | Field | Value |
 | --- | --- |
-| Status | {{ .Status }} |
 {{- if .Finished }}
 | Finished at | {{ .Finished }} |
 {{- end }}
@@ -18,3 +17,5 @@
 {{- if .Commit }}
 | Commit | `{{ .Commit | cell }}` |
 {{- end }}
+
+**Status: {{ .Status }}**

@@ -36,12 +36,7 @@ type deployView struct {
 // the job that deploys it, since their own report was planned against the state before
 // every other merge and drift in the meantime. Its branch and jobs join the metadata of
 // the plan under one heading, so the note names every field once.
-func (s gitLabSender) planned(ctx context.Context, t *Task, report Report, note string) (string, error) {
-	deploy, err := s.pipelineJob(ctx, t, s.src.MergeRequest.DeployJob)
-	if err != nil {
-		return "", err
-	}
-
+func (s gitLabSender) planned(report Report, note string, deploy *clientgitlab.Job) reportView {
 	// the job knows what the plan it reads may not.
 	metadata, own := &report.Metadata, s.src.Metadata
 	report.Labels.Target = cmp.Or(report.Labels.Target, s.src.Labels.Target)
@@ -52,11 +47,8 @@ func (s gitLabSender) planned(ctx context.Context, t *Task, report Report, note 
 	metadata.CommitShortSha = cmp.Or(metadata.CommitShortSha, own.CommitShortSha)
 
 	view := newNoteView(report, note, s.src.commit())
-	view.Title = s.src.deployTitle("planned")
-	// the plan outlives the deploy, so it never claims where the deploy stands.
+	view.Branch = s.src.MergeRequest.DefaultBranch
 	view.Deploy = &deployRows{
-		Status:    "Plan generated. Deploy results appear in this thread.",
-		Branch:    s.src.MergeRequest.DefaultBranch,
 		PlanJob:   s.src.job(),
 		DeployJob: s.src.other(deploy),
 	}
@@ -64,11 +56,12 @@ func (s gitLabSender) planned(ctx context.Context, t *Task, report Report, note 
 		view.TimeLabel, view.Metadata.PlanTime = report.Metadata.planTimestamp()
 	}
 
-	return renderReport(view)
+	return view
 }
 
-// reply tells the outcome of an attempt under the plan it applied. A merge request whose
-// plan left no discussion gets a note of its own, which a retried deploy replaces.
+// reply tells the outcome of an attempt under the plan it applied, and rewrites the root
+// of the plan with it. A merge request whose plan left no discussion gets a note of its
+// own, which a retried deploy replaces.
 func (s gitLabSender) reply(ctx context.Context, t *Task, message Message) error {
 	config := s.src.MergeRequest
 	outcome, status := message.outcome()
@@ -76,8 +69,19 @@ func (s gitLabSender) reply(ctx context.Context, t *Task, message Message) error
 		"**%s %s on %s%s**\n\n%s. Finished at %s. Job: %s",
 		s.src.Labels.Apply, outcome, code(config.DefaultBranch), s.src.target(), status, message.finished(), s.src.job(),
 	)
+	if s.src.Metadata.PipelineUrl != "" {
+		body += " · " + s.src.pipeline()
+	}
 
+	// the root of a plan keeps the counts alone, since its reply has the whole plan.
 	var errs []error
+	var root string
+	if len(message.parents.Discussions) > 0 {
+		var err error
+		if root, err = s.applied(t, message, true); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	var orphans []int64
 	for _, mergeRequest := range message.MergeRequests {
 		discussion, ok := message.parents.Discussions[mergeRequest.IID]
@@ -88,7 +92,10 @@ func (s gitLabSender) reply(ctx context.Context, t *Task, message Message) error
 		}
 
 		config.MergeRequestIid = mergeRequest.IID
-		if err := gitlab.ReplyDeployResult(ctx, s.client, config, discussion, body); err != nil {
+		if root != "" {
+			errs = append(errs, gitlab.UpdateDeployment(ctx, s.client, config, discussion, s.src.Metadata.PipelineId, "", root))
+		}
+		if _, err := gitlab.ReplyPlanDiscussion(ctx, s.client, config, discussion, body); err != nil {
 			errs = append(errs, err)
 
 			continue
@@ -98,7 +105,7 @@ func (s gitLabSender) reply(ctx context.Context, t *Task, message Message) error
 	}
 
 	if len(orphans) > 0 {
-		note, err := s.applied(ctx, t, message)
+		note, err := s.applied(t, message, false)
 		if err == nil {
 			config.Identifier = s.src.identifier(":deploy")
 			err = s.upsert(ctx, t, config, orphans, note)
@@ -109,15 +116,10 @@ func (s gitLabSender) reply(ctx context.Context, t *Task, message Message) error
 	return errors.Join(errs...)
 }
 
-func (s gitLabSender) applied(ctx context.Context, t *Task, message Message) (string, error) {
-	plan, err := s.pipelineJob(ctx, t, s.src.MergeRequest.PlanJob)
-	if err != nil {
-		return "", err
-	}
-
+func (s gitLabSender) applied(t *Task, message Message, countsOnly bool) (string, error) {
 	outcome, status := message.outcome()
 
-	table, err := s.src.deployTable(outcome, status, message.finished(), s.src.other(plan), s.src.job())
+	table, err := s.src.deployTable(outcome, status, message.finished(), s.src.other(message.otherJob), s.src.job())
 	if err != nil {
 		return "", err
 	}
@@ -126,7 +128,10 @@ func (s gitLabSender) applied(ctx context.Context, t *Task, message Message) (st
 		return table, nil
 	}
 
-	brief, err := RenderBrief(*message.Report)
+	view := newReportView(*message.Report, DiffUnified)
+	view.Brief = true
+	view.CountsOnly = countsOnly
+	brief, err := renderReport(view)
 	if err != nil {
 		t.Log.Warn(fmt.Sprintf("Reporting the deploy without its summary, since the plan does not render: %s", err))
 
@@ -139,8 +144,8 @@ func (s gitLabSender) applied(ctx context.Context, t *Task, message Message) (st
 // The other job of the pipeline the note links to, found by its name, since the plan
 // and the deploy do not know of each other otherwise. Nil leaves the note pointing at
 // the pipeline instead.
-func (s gitLabSender) pipelineJob(ctx context.Context, t *Task, name string) (*clientgitlab.Job, error) {
-	metadata := s.src.Metadata
+func (s *Source) pipelineJob(ctx context.Context, t *Task, client gitlab.ReportAdapter, name string) (*clientgitlab.Job, error) {
+	metadata := s.Metadata
 	if name == "" || metadata.PipelineId == "" {
 		return nil, nil
 	}
@@ -151,8 +156,8 @@ func (s gitLabSender) pipelineJob(ctx context.Context, t *Task, name string) (*c
 	}
 
 	for page := int64(1); page != 0; {
-		jobs, response, err := s.client.ListPipelineJobs(
-			s.src.MergeRequest.ProjectId,
+		jobs, response, err := client.ListPipelineJobs(
+			s.MergeRequest.ProjectId,
 			pipeline,
 			&clientgitlab.ListJobsOptions{ListOptions: clientgitlab.ListOptions{Page: page, PerPage: 100}},
 			clientgitlab.WithContext(ctx),
@@ -180,7 +185,7 @@ func (s gitLabSender) pipelineJob(ctx context.Context, t *Task, name string) (*c
 
 func (s *Source) deployTable(outcome string, status string, finished string, planJob string, deployJob string) (string, error) {
 	view := deployView{
-		Title:     s.deployTitle(outcome),
+		Title:     s.reportTitle(s.Labels.Apply + " " + outcome),
 		Status:    status,
 		Finished:  finished,
 		Branch:    s.MergeRequest.DefaultBranch,
@@ -195,10 +200,6 @@ func (s *Source) deployTable(outcome string, status string, finished string, pla
 	}
 
 	return InlineTemplate(deployTemplate, view, template.FuncMap{"cell": cell})
-}
-
-func (s *Source) deployTitle(outcome string) string {
-	return fmt.Sprintf("%s %s on %s%s", s.Labels.Apply, outcome, code(s.MergeRequest.DefaultBranch), s.target())
 }
 
 // The note the report goes into, which is one per merge request for each identifier.

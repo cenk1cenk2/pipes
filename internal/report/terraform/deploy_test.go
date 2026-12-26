@@ -34,14 +34,15 @@ type deployReports struct {
 
 	notes map[int64][]*clientgitlab.Note
 	// the note written last on every merge request.
-	bodies   map[int64]string
-	replies  []deployReply
-	merged   []*clientgitlab.BasicMergeRequest
-	jobs     []*clientgitlab.Job
-	commits  []string
-	listings int
-	err      error
-	noteErr  error
+	bodies    map[int64]string
+	replies   []deployReply
+	merged    []*clientgitlab.BasicMergeRequest
+	jobs      []*clientgitlab.Job
+	commits   []string
+	listings  int
+	err       error
+	noteErr   error
+	updateErr error
 }
 
 func newDeployReports(merged ...*clientgitlab.BasicMergeRequest) *deployReports {
@@ -88,7 +89,7 @@ func newDeployReports(merged ...*clientgitlab.BasicMergeRequest) *deployReports 
 
 			f.replies = append(f.replies, deployReply{MergeRequest: mergeRequest, Discussion: discussion, Body: *opt.Body})
 
-			return &clientgitlab.Note{ID: mergeRequest}, nil, nil
+			return &clientgitlab.Note{ID: 100 + int64(len(f.replies))}, nil, nil
 		}).
 		Maybe()
 
@@ -134,6 +135,10 @@ func newDeployReports(merged ...*clientgitlab.BasicMergeRequest) *deployReports 
 			opt *clientgitlab.UpdateMergeRequestNoteOptions,
 			_ ...clientgitlab.RequestOptionFunc,
 		) (*clientgitlab.Note, *clientgitlab.Response, error) {
+			if f.updateErr != nil {
+				return nil, nil, f.updateErr
+			}
+
 			index := slices.IndexFunc(f.notes[mergeRequest], func(note *clientgitlab.Note) bool { return note.ID == id })
 			Expect(index).To(BeNumerically(">=", 0), "only a listed note can be updated")
 
@@ -236,38 +241,46 @@ var _ = Describe("Deploy report", func() {
 		return terraform.ReportTask(NewTaskList(tests.NewPlumber().Plumber), &reporting).Run(context.Background())
 	}
 
-	It("leaves the plan with the plan and the deploy job on the merge request merged into the commit", func() {
+	It("leaves the counts of the plan on the merge request merged into the commit and threads the whole plan under them", func() {
 		Expect(plan(source("plan"))).To(Succeed())
+
+		metadata := "## Pulumi preview · group/project\n\n" +
+			"### Metadata\n\n" +
+			"| Field | Value |\n| --- | --- |\n" +
+			"| Branch | `main` |\n" +
+			"| Stack | `production` |\n" +
+			"| Plan job | [`plan`](https://gitlab.test/-/jobs/1) |\n" +
+			"| Deploy job | [`deploy`](https://gitlab.test/-/jobs/2) |\n" +
+			"| Pipeline | [42](https://gitlab.test/-/pipelines/42) |\n" +
+			"| Commit | `abc` |\n" +
+			"| Report time | "
+		summary := "\n\n### Summary\n\n" +
+			"| Action | Resources | Output properties |\n| --- | ---: | ---: |\n" +
+			"| `+ create` | 1 | 0 |\n" +
+			"| `- delete` | 1 | 0 |\n" +
+			"\nTotal planned actions: 2."
 
 		Expect(client.commits).To(Equal([]string{"abc"}))
 		Expect(client.bodies).To(HaveLen(1))
 		Expect(client.bodies[5]).To(MatchRegexp(`\| Report time \| ` + "`" + `\d{8} \d{2}:\d{2}:\d{2} UTC` + "`" + ` \|\n`))
-		Expect(client.bodies[5]).To(HavePrefix(
-			"## Pulumi up planned on `main` for `production`\n\n" +
-				"### Metadata\n\n" +
-				"| Field | Value |\n| --- | --- |\n" +
-				"| Status | Plan generated. Deploy results appear in this thread. |\n" +
-				"| Branch | `main` |\n" +
-				"| Stack | `production` |\n" +
-				"| Plan job | [`plan`](https://gitlab.test/-/jobs/1) |\n" +
-				"| Deploy job | [`deploy`](https://gitlab.test/-/jobs/2) |\n" +
-				"| Pipeline | [42](https://gitlab.test/-/pipelines/42) |\n" +
-				"| Commit | `abc` |\n" +
-				"| Report time | ",
+		Expect(client.bodies[5]).To(HavePrefix(metadata))
+		Expect(client.bodies[5]).To(HaveSuffix("**Status: Planned**. [See the thread](#note_101) for details." + summary +
+			"\n\n<!-- gitlab-pipes:deployment:3432 -->" +
+			"\n\n<!-- gitlab-pipes:mr-report:plan:production -->"))
+		Expect(client.bodies[5]).NotTo(ContainSubstring("aws:s3/bucket:Bucket/logs"))
+
+		Expect(client.replies).To(HaveLen(1))
+		details := client.replies[0]
+		Expect(details.MergeRequest).To(Equal(int64(5)))
+		Expect(details.Discussion).To(Equal(fmt.Sprintf("%040x", 5)))
+		Expect(details.Body).To(HavePrefix("**Deployment plan** · <code>main</code>\n\n## Pulumi preview · group/project"))
+		Expect(details.Body).NotTo(ContainSubstring("See the thread"))
+		Expect(details.Body).To(ContainSubstring("**Status: Planned**" + summary + "\n\n" +
+			"#### `+ create` (1)\n\n- [`aws:s3/bucket:Bucket/logs`](#pipes-plan-production-deploy-42-abc-create-1)\n\n" +
+			"#### `- delete` (1)\n\n- [`gitlab:index/project:Project/legacy`](#pipes-plan-production-deploy-42-abc-delete-2) (retain on delete)\n",
 		))
-		Expect(client.bodies[5]).To(ContainSubstring(
-			" UTC` |\n" +
-				"\n### Summary\n\n" +
-				"| Action | Resources | Output properties |\n| --- | ---: | ---: |\n" +
-				"| `+ create` | 1 | 0 |\n" +
-				"| `- delete` | 1 | 0 |\n" +
-				"\nTotal planned actions: 2.\n\n" +
-				"- `+ create`: [`aws:s3/bucket:Bucket/logs`](#pipes-plan-production-abc-create-1)\n" +
-				"- `- delete`: [`gitlab:index/project:Project/legacy`](#pipes-plan-production-abc-delete-2) (retain on delete)\n" +
-				"\n### Resources\n",
-		))
-		Expect(client.bodies[5]).To(ContainSubstring(`<a name="pipes-plan-production-abc-create-1"></a>`))
-		Expect(client.bodies[5]).To(HaveSuffix("<!-- gitlab-pipes:mr-report:plan:production -->"))
+		Expect(details.Body).To(ContainSubstring(`<a name="pipes-plan-production-deploy-42-abc-create-1"></a>`))
+		Expect(details.Body).NotTo(ContainSubstring("gitlab-pipes:"))
 	})
 
 	It("names every field of the metadata once when the plan and the job both know it", func() {
@@ -298,10 +311,9 @@ var _ = Describe("Deploy report", func() {
 
 		body := client.bodies[5]
 		Expect(body).To(HavePrefix(
-			"## Pulumi up planned on `main` for `production`\n\n" +
+			"## Pulumi preview · group/project\n\n" +
 				"### Metadata\n\n" +
 				"| Field | Value |\n| --- | --- |\n" +
-				"| Status | Plan generated. Deploy results appear in this thread. |\n" +
 				"| Branch | `main` |\n" +
 				"| Stack | `production` |\n" +
 				"| Working directory | `infra` |\n" +
@@ -311,6 +323,7 @@ var _ = Describe("Deploy report", func() {
 				"| Commit | `abc` |\n" +
 				"| Pulumi version | `v3.0.0` |\n" +
 				"| Plan time | `20260531 12:00:00 UTC` |\n" +
+				"\n**Status: Planned**. [See the thread](#note_101) for details.\n" +
 				"\n### Summary\n",
 		))
 		Expect(regexp.MustCompile(`(?m)^## `).FindAllString(body, -1)).To(HaveLen(1))
@@ -321,7 +334,8 @@ var _ = Describe("Deploy report", func() {
 		Expect(body).NotTo(ContainSubstring("| Job |"))
 		Expect(body).NotTo(ContainSubstring("This report carries"))
 		Expect(body).NotTo(ContainSubstring("Pulumi preview report"))
-		Expect(body).To(ContainSubstring(`+ token: [secret]`))
+		Expect(body).NotTo(ContainSubstring(`+ token: [secret]`))
+		Expect(client.replies).To(ConsistOf(HaveField("Body", ContainSubstring(`+ token: [secret]`))))
 	})
 
 	DescribeTable("takes the place of the note the merge request already has",
@@ -337,7 +351,7 @@ var _ = Describe("Deploy report", func() {
 
 			Expect(client.notes[5]).To(HaveExactElements(
 				HaveField("Body", "a comment"),
-				And(HaveField("ID", int64(71)), HaveField("Body", HavePrefix("## Pulumi up planned on `main`"))),
+				And(HaveField("ID", int64(71)), HaveField("Body", HavePrefix("## Pulumi preview · group/project"))),
 			))
 		},
 		Entry("the preview", "", "plan:production"),
@@ -384,9 +398,8 @@ var _ = Describe("Deploy report", func() {
 			Expect(client.bodies).To(HaveLen(1))
 			Expect(client.bodies[5]).To(MatchRegexp(`\| Finished at \| \d{8} \d{2}:\d{2}:\d{2} UTC \|\n`))
 			Expect(client.bodies[5]).To(HavePrefix(
-				"## Pulumi up succeeded on `main` for `production`\n\n" +
+				"## Pulumi up succeeded · group/project\n\n" +
 					"| Field | Value |\n| --- | --- |\n" +
-					"| Status | Applied |\n" +
 					"| Finished at | ",
 			))
 			Expect(client.bodies[5]).To(HaveSuffix(
@@ -397,6 +410,7 @@ var _ = Describe("Deploy report", func() {
 					"| Deploy job | [`deploy`](https://gitlab.test/-/jobs/2) |\n" +
 					"| Pipeline | [pipeline #42](https://gitlab.test/-/pipelines/42) |\n" +
 					"| Commit | `abc` |\n" +
+					"\n**Status: Applied**\n" +
 					"\n### Summary\n\n" +
 					"| Action | Resources | Output properties |\n| --- | ---: | ---: |\n" +
 					"| `+ create` | 1 | 0 |\n" +
@@ -437,15 +451,15 @@ var _ = Describe("Deploy report", func() {
 
 			Expect(apply(src, nil)).To(Succeed())
 
-			Expect(client.bodies[5]).To(ContainSubstring("| Status | Applied |\n"))
+			Expect(client.bodies[5]).To(ContainSubstring("**Status: Applied**\n"))
 			Expect(client.bodies[5]).NotTo(ContainSubstring("### Summary"))
 		})
 
 		It("reports the failed deploy and fails with the apply", func() {
 			Expect(apply(source("deploy"), fmt.Errorf("apply failed"))).To(MatchError("apply failed"))
 
-			Expect(client.bodies[5]).To(HavePrefix("## Pulumi up failed on `main` for `production`\n"))
-			Expect(client.bodies[5]).To(ContainSubstring("| Status | Failed, so the plan may be applied only in part |\n"))
+			Expect(client.bodies[5]).To(HavePrefix("## Pulumi up failed · group/project\n"))
+			Expect(client.bodies[5]).To(ContainSubstring("**Status: Failed, so the plan may be applied only in part**\n"))
 		})
 
 		DescribeTable("applies once and keeps its result whatever the report fails on",
