@@ -6,13 +6,13 @@ require (
 	charm.land/glamour/v2 v2.1.0
 	github.com/aereal/gobertura v0.1.0
 	github.com/alecthomas/chroma/v2 v2.27.0
-	github.com/cenk1cenk2/plumber/v7 v7.2.30
+	github.com/cenk1cenk2/plumber/v7 v7.2.31
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/mattn/go-shellwords v1.0.18
 	github.com/nochso/gomd v0.0.0-20160625161351-1785d26cc410
-	github.com/onsi/ginkgo/v2 v2.40.2
-	github.com/onsi/gomega v1.47.4
+	github.com/onsi/ginkgo/v2 v2.40.3
+	github.com/onsi/gomega v1.47.5
 	github.com/stretchr/testify v1.12.1
 	github.com/urfave/cli/v3 v3.16.3
 	gitlab.com/gitlab-org/api/client-go/v3 v3.72.0
