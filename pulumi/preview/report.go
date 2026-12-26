@@ -45,6 +45,7 @@ var pulumiPlanActionOrder = []string{
 	"discard",
 	"discard-replaced",
 	"remove-pending-replace",
+	"move",
 }
 
 // The steps the Pulumi CLI marks as retained for a resource that is retained on
@@ -74,7 +75,7 @@ func parsePulumiPlanReport(data []byte, state map[string]stateResource, metadata
 	parents := resolveParents(plan, state)
 
 	for urn, resource := range plan.ResourcePlans {
-		if isDefaultProvider(string(urn)) {
+		if isDefaultProvider(string(urn)) || parents[urn].replaced {
 			continue
 		}
 
@@ -86,16 +87,24 @@ func parsePulumiPlanReport(data []byte, state map[string]stateResource, metadata
 		// the plan never records the import step, so an import without changes carries
 		// no step at all.
 		old := parents[urn].old
-		if !slices.Contains(resource.Steps, "same") && isImport(resource.Goal, old.Inputs) && !slices.Contains(steps, "import") {
+		previous := parents[urn].previous
+		if previous == "" && !slices.Contains(resource.Steps, "same") && isImport(resource.Goal, old.Inputs) && !slices.Contains(steps, "import") {
 			steps = slices.Insert(steps, 0, "import")
 		}
 
+		renamed := previous.IsValid() && previous.Name() != urn.Name()
+		if renamed && len(steps) == 0 {
+			steps = append(steps, "move")
+		}
 		if len(steps) == 0 {
 			continue
 		}
 
 		summary := resourceSummary(string(urn), resource, old.Inputs)
-		summary.Group = parents.group(urn)
+		summary.Parents = parents.path(urn)
+		if renamed {
+			summary.PreviousName = previous.Name()
+		}
 
 		// a component holds no resource of its own, so the report lists it by the name its
 		// children are grouped under.
@@ -105,14 +114,29 @@ func parsePulumiPlanReport(data []byte, state map[string]stateResource, metadata
 		}
 
 		details := []string{}
+		if len(steps) > 1 && slices.Contains(steps, "import") {
+			summary.Imported = true
+			details = append(details, "import")
+			steps = slices.DeleteFunc(steps, func(step string) bool { return step == "import" })
+		}
 		// the steps of a replacement come in the order they run, which is how a
 		// replacement that deletes first tells itself apart.
 		if created, deleted := slices.Index(steps, "create-replacement"), slices.Index(steps, "delete-replaced"); created >= 0 && deleted >= 0 {
 			if deleted < created {
-				details = append(details, "delete before create")
+				summary.ReplacementOrder = "delete before create"
 			} else {
-				details = append(details, "create before delete")
+				summary.ReplacementOrder = "create before delete"
 			}
+			details = append(details, summary.ReplacementOrder)
+			if !slices.Contains(steps, "replace") {
+				steps = append(steps, "replace")
+			}
+		}
+
+		if slices.Contains(steps, "replace") {
+			steps = slices.DeleteFunc(steps, func(step string) bool {
+				return step == "create-replacement" || step == "delete-replaced"
+			})
 		}
 
 		if old.RetainOnDelete && slices.ContainsFunc(steps, func(action string) bool {

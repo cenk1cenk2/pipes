@@ -29,7 +29,7 @@ var _ = Describe("Slack app", func() {
 			server = ghttp.NewTLSServer()
 			DeferCleanup(server.Close)
 
-			path, ok := strings.CutPrefix(postMessageUrl, "https://slack.com/")
+			path, ok := strings.CutPrefix(apiUrl, "https://slack.com/")
 			Expect(ok).To(BeTrue())
 
 			var err error
@@ -56,10 +56,11 @@ var _ = Describe("Slack app", func() {
 
 		DescribeTable(
 			"replies to the plan with the outcome of its apply",
-			func(failed bool, color string) {
+			func(failed bool, succeeded bool, color string) {
 				reply := sent
 				reply.ThreadTS = parent
 				reply.Failed = failed
+				reply.Succeeded = succeeded
 				server.AppendHandlers(ghttp.CombineHandlers(
 					func(_ http.ResponseWriter, request *http.Request) {
 						var body map[string]any
@@ -79,8 +80,71 @@ var _ = Describe("Slack app", func() {
 				Expect(ts).To(Equal(posted))
 				Expect(server.ReceivedRequests()).To(HaveLen(1))
 			},
-			Entry("success", false, colorSucceeded),
-			Entry("failure", true, colorFailed),
+			Entry("success", false, true, colorSucceeded),
+			Entry("failure", true, false, colorFailed),
+			Entry("failure over success", true, true, colorFailed),
+			Entry("a plan without an outcome", false, false, colorDestructive),
+		)
+
+		It("updates the message through chat.update", func() {
+			expected := maps.Clone(rendered)
+			delete(expected, "unfurl_links")
+			delete(expected, "unfurl_media")
+			expected["channel"] = "C0123456789"
+			expected["ts"] = parent
+			server.AppendHandlers(ghttp.CombineHandlers(
+				ghttp.VerifyRequest(http.MethodPost, "/api/chat.update"),
+				ghttp.VerifyHeaderKV("Authorization", "Bearer "+token),
+				ghttp.VerifyJSONRepresenting(expected),
+				ghttp.RespondWithJSONEncoded(http.StatusOK, map[string]any{"ok": true, "channel": "C0123456789", "ts": parent}),
+			))
+			message := sent
+			message.UpdateTS = parent
+
+			ts, err := subject.Send(context.Background(), message)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ts).To(Equal(parent))
+			Expect(server.ReceivedRequests()).To(HaveLen(1))
+		})
+
+		DescribeTable(
+			"reports a failed update without posting a new message",
+			func(answer map[string]any, message string) {
+				update := sent
+				update.UpdateTS = parent
+				server.AppendHandlers(ghttp.CombineHandlers(
+					ghttp.VerifyRequest(http.MethodPost, "/api/chat.update"),
+					ghttp.RespondWithJSONEncoded(http.StatusOK, answer),
+				))
+
+				ts, err := subject.Send(context.Background(), update)
+
+				Expect(err).To(MatchError(message))
+				Expect(ts).To(BeEmpty())
+				Expect(server.ReceivedRequests()).To(HaveLen(1))
+			},
+			Entry("refused by Slack", map[string]any{"ok": false, "error": "message_not_found"}, "Slack refused the message: message_not_found"),
+			Entry("another message", map[string]any{"ok": true, "ts": posted}, "Slack updated another message than the one it was asked to"),
+			Entry("no timestamp", map[string]any{"ok": true}, "Slack updated another message than the one it was asked to"),
+		)
+
+		DescribeTable(
+			"sends nothing for an unusable update",
+			func(updateTS string, threadTS string, message string) {
+				update := sent
+				update.UpdateTS = updateTS
+				update.ThreadTS = threadTS
+
+				_, err := subject.Send(context.Background(), update)
+
+				Expect(err).To(MatchError(message))
+				Expect(err.Error()).NotTo(ContainSubstring(token))
+				Expect(server.ReceivedRequests()).To(BeEmpty())
+			},
+			Entry("a malformed timestamp", token, "", "the Slack message to update is not a message timestamp"),
+			Entry("a timestamp with markup", parent+"<!here>", "", "the Slack message to update is not a message timestamp"),
+			Entry("a reply", parent, parent, "a Slack message can not be updated and posted as a reply at once"),
 		)
 
 		DescribeTable(

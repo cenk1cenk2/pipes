@@ -19,7 +19,7 @@ import (
 )
 
 var _ = Describe("Plan report", func() {
-	const heading = "Example report"
+	const heading = "Example · group/project"
 
 	var (
 		logged  *bytes.Buffer
@@ -49,7 +49,7 @@ var _ = Describe("Plan report", func() {
 				reads++
 
 				return terraform.Report{
-					Title:   heading,
+					Title:   "Example report",
 					Actions: []terraform.Action{{Action: "create", Resources: []terraform.Resource{{Name: "example"}}}},
 				}, nil
 			},
@@ -114,6 +114,32 @@ var _ = Describe("Plan report", func() {
 		Entry("the file alone", false, "summary.json", 1),
 		Entry("both", true, "summary.json", 1),
 	)
+
+	It("shows the source branch and parent path in the job log without changing the shared plan", func() {
+		GinkgoT().Setenv("CI_MERGE_REQUEST_SOURCE_BRANCH_NAME", "fix/branch-rules")
+		src := source(true, "")
+		src.MergeRequest.Branch = ""
+		src.MergeRequest.MergeRequestIid = 5
+		parents := []terraform.Parent{{Key: "urn:pulumi:prod::infra::kilic:gitlab:Project::pipes", Name: "kilic:gitlab:Project/pipes"}}
+		src.Read = func(_ context.Context, _ *Task) (terraform.Report, error) {
+			return terraform.Report{Title: "Pulumi preview report", Actions: []terraform.Action{{
+				Action: "create", Resources: []terraform.Resource{{
+					Name:    "gitlab:index:BranchProtection/release",
+					Id:      "urn:pulumi:prod::infra::kilic:gitlab:Project$gitlab:index:BranchProtection::release",
+					Parents: parents,
+				}},
+			}}}, nil
+		}
+
+		Expect(report(src)).To(Succeed())
+		Expect(logged.String()).To(And(
+			ContainSubstring("fix/branch-rules"),
+			ContainSubstring("Project/pipes / BranchProtection/release"),
+			Not(ContainSubstring("urn:pulumi:")),
+			Not(ContainSubstring("See the thread")),
+		))
+		Expect(parents[0].Name).To(Equal("kilic:gitlab:Project/pipes"))
+	})
 
 	It("writes the summary file to an absolute path as it is", func() {
 		src := source(false, summary)

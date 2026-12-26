@@ -49,6 +49,16 @@ var _ = Describe("Slack webhook", func() {
 			Expect(server.ReceivedRequests()).To(BeEmpty())
 		})
 
+		It("updates no message", func() {
+			update := sent
+			update.UpdateTS = "1503435956.000247"
+
+			_, err := subject.Send(context.Background(), update)
+
+			Expect(err).To(MatchError("a Slack webhook can not update a message"))
+			Expect(server.ReceivedRequests()).To(BeEmpty())
+		})
+
 		It("omits the webhook URL from HTTP errors", func() {
 			server.AppendHandlers(ghttp.RespondWith(http.StatusForbidden, "invalid_token for /services/secret"))
 

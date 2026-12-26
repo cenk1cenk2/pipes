@@ -140,7 +140,7 @@ var _ = Describe("Report destinations", func() {
 	}
 
 	DescribeTable(
-		"posts the counts to Slack alone, without a resource, a value or a credential",
+		"shows physical resource names only with the bot and never sends property values",
 		func(config slack.Config) {
 			src := source(branch, config)
 			src.Slack.ProjectPath = "infra/nested/project"
@@ -152,15 +152,22 @@ var _ = Describe("Report destinations", func() {
 			client.merged[0].Title = "Group projects"
 			Expect(report(src)).To(Succeed())
 
+			var changes []slack.ChangeGroup
+			if config.Token != "" {
+				changes = []slack.ChangeGroup{
+					{Action: "create", Names: []string{"gitlab:index/projectHook:ProjectHook/hook"}},
+					{Action: "delete", Names: []string{"gitlab:index/project:Project/legacy"}},
+				}
+			}
 			Expect(posted.messages).To(Equal([]slack.Message{{
 				Title:      "Pulumi preview · infra/nested/project",
-				Context:    "Branch: main · Stack: production · abc",
+				Context:    "Branch: main · Stack: production · Commit: abc · Planned at 20260531 12:00:00 UTC",
 				Resources:  "create: 1, delete: 1",
 				Components: "create: 1",
-				Note:       "Planned at 20260531 12:00:00 UTC.",
+				Changes:    changes,
+				Pipeline:   slack.Link{Label: "Pipeline", URL: "https://gitlab.test/-/pipelines/42"},
 				Links: []slack.Link{
 					{Label: "Repository", URL: "https://gitlab.test/infra/nested/project"},
-					{Label: "Pipeline", URL: "https://gitlab.test/-/pipelines/42"},
 					{Label: "Merged !3 Group projects", URL: "https://gitlab.test/infra/nested/project/-/merge_requests/3"},
 				},
 				Job:         slack.Link{Label: "preview", URL: "https://gitlab.test/-/jobs/1?a=1&b=2"},
@@ -185,21 +192,36 @@ var _ = Describe("Report destinations", func() {
 				}, nil
 			}
 			expected.Title = "Plan · group/project"
-			expected.Context = "Branch: main"
-			expected.Note += "Planned at 20260531 12:00:00 UTC."
+			expected.Context = "Branch: main · Planned at 20260531 12:00:00 UTC"
 
 			Expect(report(src)).To(Succeed())
 			Expect(posted.messages).To(Equal([]slack.Message{expected}))
 		},
-		Entry("no changes", terraform.Action{}, slack.Message{Note: "No changes. "}),
-		Entry("outputs alone", terraform.Action{Action: "update", Outputs: []terraform.Output{{Name: "private"}}}, slack.Message{Note: "Only outputs changed. "}),
-		Entry("an import", terraform.Action{Action: "import", Resources: []terraform.Resource{{Name: "private"}}}, slack.Message{Resources: "import: 1"}),
+		Entry("no changes", terraform.Action{}, slack.Message{Note: "No changes."}),
+		Entry("outputs alone", terraform.Action{Action: "update", Outputs: []terraform.Output{{Name: "private"}}}, slack.Message{Note: "Only outputs changed."}),
+		Entry("an import", terraform.Action{Action: "import", Resources: []terraform.Resource{{Name: "bucket"}}},
+			slack.Message{Resources: "import: 1", Changes: []slack.ChangeGroup{{Action: "import", Names: []string{"bucket"}}}}),
+		Entry(
+			"an imported update without the import ID",
+			terraform.Action{Action: "update", Resources: []terraform.Resource{{Name: "bucket", Imported: true, Detail: "imported from private-id"}}},
+			slack.Message{Resources: "update: 1", Changes: []slack.ChangeGroup{{Action: "update", Names: []string{"bucket (import)"}}}},
+		),
+		Entry(
+			"a moved replacement",
+			terraform.Action{Action: "replace", Resources: []terraform.Resource{{Name: "bucket", PreviousName: "old", ReplacementOrder: "destroy before create"}}},
+			slack.Message{
+				Resources:   "replace: 1",
+				Destructive: true,
+				Changes:     []slack.ChangeGroup{{Action: "replace", Names: []string{"bucket (moved from old) (destroy before create)"}}},
+			},
+		),
 		Entry(
 			"a replacement",
 			terraform.Action{Action: "replace", Resources: []terraform.Resource{{Name: "private"}}},
-			slack.Message{Resources: "replace: 1", Destructive: true},
+			slack.Message{Resources: "replace: 1", Destructive: true, Changes: []slack.ChangeGroup{{Action: "replace", Names: []string{"private"}}}},
 		),
-		Entry("a delete that keeps the resource", terraform.Action{Action: "delete", Resources: []terraform.Resource{{Retained: true}}}, slack.Message{Resources: "delete: 1"}),
+		Entry("a delete that keeps the resource", terraform.Action{Action: "delete", Resources: []terraform.Resource{{Name: "logs", Retained: true}}},
+			slack.Message{Resources: "delete: 1", Changes: []slack.ChangeGroup{{Action: "delete", Names: []string{"logs (retained)"}}}}),
 		Entry("a component deleted alone", terraform.Action{Action: "delete", Resources: []terraform.Resource{{Component: true}}}, slack.Message{Components: "delete: 1"}),
 	)
 
@@ -209,9 +231,25 @@ var _ = Describe("Report destinations", func() {
 		src.Metadata.PipelineUrl = "https://gitlab.test/-/pipelines/42"
 
 		Expect(report(src)).To(Succeed())
-		Expect(posted.messages).To(ConsistOf(HaveField("Links", ConsistOf(
-			slack.Link{Label: "Pipeline", URL: "https://gitlab.test/-/pipelines/42"},
-		))))
+		Expect(posted.messages).To(ConsistOf(HaveField("Pipeline", slack.Link{Label: "Pipeline", URL: "https://gitlab.test/-/pipelines/42"})))
+	})
+
+	It("links the matching deploy job from the plan even with GitLab notes disabled", func() {
+		posted.thread = "123.456"
+		src := source(branch, bot)
+		src.MergeRequest.DeployJob = "tf-deploy"
+		client.jobs = []*clientgitlab.Job{{Name: "deploy", WebURL: "https://gitlab.test/jobs/2"}, {Name: "tf-deploy", WebURL: "https://gitlab.test/jobs/3"}}
+		Expect(report(src)).To(Succeed())
+		Expect(posted.messages).To(HaveLen(2))
+		Expect(posted.messages[0].DeployJob).To(Equal(slack.Link{Label: "tf-deploy", URL: "https://gitlab.test/jobs/3"}))
+		Expect(posted.messages[1].ThreadTS).To(Equal(posted.thread))
+		Expect(posted.messages[1].Title).To(Equal("Pulumi preview recorded"))
+		Expect(posted.messages[1].Changes).To(HaveLen(2))
+		Expect(posted.messages[1].Changes).To(Equal(posted.messages[0].Changes))
+		Expect(posted.messages[1].Context).To(Equal("Planned at 20260531 12:00:00 UTC"))
+		Expect(posted.messages[1].Job).To(Equal(posted.messages[0].Job))
+		Expect(posted.messages[1].DeployJob).To(Equal(posted.messages[0].DeployJob))
+		Expect(fmt.Sprint(posted.messages[1])).NotTo(ContainSubstring("[secret]"))
 	})
 
 	DescribeTable(

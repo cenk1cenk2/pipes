@@ -96,7 +96,7 @@ var _ = Describe("Report handoff", func() {
 	// forgets what the plan posted, so a spec reads the replies of the apply alone.
 	apply := func(src terraform.Source, result error) {
 		GinkgoHelper()
-		posted.messages, client.commits = nil, nil
+		posted.messages, client.commits, client.replies = nil, nil, nil
 		clear(client.bodies)
 		gitLabClients, slackClients = 0, 0
 		reporting := terraform.NewReporting(src)
@@ -122,8 +122,8 @@ var _ = Describe("Report handoff", func() {
 			plan(source("plan"))
 			apply(source("deploy"), result)
 
-			Expect(posted.messages).To(HaveLen(1))
-			finished := regexp.MustCompile(`\d{8} \d{2}:\d{2}:\d{2} UTC`).FindString(posted.messages[0].Note)
+			Expect(posted.messages).To(HaveLen(2))
+			finished := regexp.MustCompile(`\d{8} \d{2}:\d{2}:\d{2} UTC`).FindString(posted.messages[1].Context)
 			Expect(time.Parse("20060102 15:04:05 UTC", finished)).To(BeTemporally("~", time.Now(), time.Minute))
 			told := fmt.Sprintf("%s Finished at %s.", note, finished)
 
@@ -135,15 +135,28 @@ var _ = Describe("Report handoff", func() {
 					outcome, told,
 				),
 			}}))
-			Expect(posted.messages).To(Equal([]slack.Message{{
-				Title:    fmt.Sprintf("Pulumi up %s · group/project", outcome),
-				Context:  "Branch: main · Stack: production",
-				Note:     told,
-				Job:      slack.Link{Label: "deploy", URL: "https://gitlab.test/-/jobs/deploy"},
-				ThreadTS: thread,
-				Failed:   result != nil,
-			}}))
-			Expect(client.bodies).To(BeEmpty())
+			reply := slack.Message{
+				Title:     "Pulumi up " + outcome + " · group/project",
+				Context:   "Branch: main · Stack: production · Finished at " + finished,
+				Job:       slack.Link{Label: "deploy", URL: "https://gitlab.test/-/jobs/deploy"},
+				ThreadTS:  thread,
+				Failed:    result != nil,
+				Succeeded: result == nil,
+			}
+			if result != nil {
+				reply.Note = "Deployment failed. Changes may be partially applied."
+			}
+			root := reply
+			root.ThreadTS, root.UpdateTS, root.Resources = "", thread, "create: 1"
+			Expect(posted.messages).To(Equal([]slack.Message{root, reply}))
+
+			// the root of the plan tells the outcome and the counts, and its reply the plan.
+			Expect(client.bodies).To(HaveKeyWithValue(int64(5), And(
+				HavePrefix("## "+root.Title+"\n"),
+				ContainSubstring("| `+ create` | 1 | 0 |\n"),
+				Not(ContainSubstring("planned-resource")),
+				HaveSuffix("\n\n<!-- gitlab-pipes:deployment:3432 -->\n\n<!-- gitlab-pipes:mr-report:plan:production -->"),
+			)))
 			Expect(client.commits).To(Equal([]string{"abc"}))
 			Expect(gitLabClients).To(Equal(1))
 			Expect(slackClients).To(Equal(1))
@@ -155,46 +168,102 @@ var _ = Describe("Report handoff", func() {
 	It("replies under the preview once the plan after the merge took its place", func() {
 		preview := source("plan")
 		preview.MergeRequest.MergeRequestIid = 5
-		preview.MergeRequest.Branch = "feature"
+		preview.MergeRequest.Branch = "fix/branch-rules"
+		client.merged[0].SourceBranch = preview.MergeRequest.Branch
 		reporting := terraform.NewReporting(preview)
 		Expect(terraform.ReportTask(NewTaskList(tests.NewPlumber().Plumber), &reporting).Run(context.Background())).To(Succeed())
-		Expect(client.bodies[5]).To(HavePrefix("## Pulumi preview report"))
+		Expect(client.bodies[5]).To(HavePrefix("## Pulumi preview · group/project"))
+		Expect(client.bodies[5]).To(ContainSubstring("planned-resource"))
+		previewBody := strings.TrimSuffix(client.bodies[5], "\n\n<!-- gitlab-pipes:preview -->\n\n<!-- gitlab-pipes:mr-report:plan:production -->")
+		Expect(previewBody).NotTo(Equal(client.bodies[5]))
+		Expect(client.replies).To(BeEmpty(), "a reply would make the preview a thread to resolve before the merge")
 		Expect(path).NotTo(BeAnExistingFile())
 
 		plan(source("plan"))
-		Expect(client.bodies[5]).To(HavePrefix("## Pulumi up planned on `main`"))
+		Expect(client.bodies[5]).To(HavePrefix("## Pulumi preview · group/project"))
+		Expect(client.bodies[5]).NotTo(ContainSubstring("planned-resource"))
+		Expect(client.bodies[5]).To(ContainSubstring("[See the thread](#note_102)"))
+		discussion := fmt.Sprintf("%040x", client.notes[5][0].ID)
+		Expect(client.replies).To(HaveExactElements(
+			deployReply{MergeRequest: 5, Discussion: discussion, Body: "**Merge request preview** · <code>fix/branch-rules</code>\n\n" + previewBody},
+			And(HaveField("Discussion", discussion), HaveField("Body", And(HavePrefix("**Deployment plan** · <code>main</code>"), ContainSubstring("planned-resource")))),
+		))
+
 		apply(source("deploy"), nil)
 
 		Expect(client.notes[5]).To(HaveLen(1))
-		Expect(client.replies).To(ConsistOf(HaveField("Discussion", fmt.Sprintf("%040x", client.notes[5][0].ID))))
+		Expect(client.replies).To(ConsistOf(HaveField("Discussion", discussion)))
+		Expect(client.bodies[5]).To(HavePrefix("## Pulumi up succeeded · group/project"))
 	})
 
-	It("leaves a reply for every attempt", func() {
+	It("rewrites the root and leaves a reply for every attempt, failed then successful", func() {
 		plan(source("plan"))
 
 		apply(source("deploy"), errors.New("apply failed"))
-		Expect(posted.messages).To(ConsistOf(HaveField("Failed", true)))
+		Expect(posted.messages).To(HaveExactElements(
+			And(HaveField("UpdateTS", thread), HaveField("ThreadTS", ""), HaveField("Title", HavePrefix("Pulumi up failed")), HaveField("Failed", true)),
+			And(HaveField("ThreadTS", thread), HaveField("Title", HavePrefix("Pulumi up failed")), HaveField("Failed", true)),
+		))
+		Expect(client.replies).To(ConsistOf(HaveField("Body", HavePrefix("**Pulumi up failed"))))
+		Expect(client.bodies[5]).To(HavePrefix("## Pulumi up failed · group/project"))
 
 		apply(source("deploy"), nil)
-		Expect(posted.messages).To(ConsistOf(HaveField("Failed", false)))
-
-		Expect(client.replies).To(HaveExactElements(
-			HaveField("Body", ContainSubstring("failed")),
-			HaveField("Body", ContainSubstring("succeeded")),
+		Expect(posted.messages).To(HaveExactElements(
+			And(HaveField("UpdateTS", thread), HaveField("Title", HavePrefix("Pulumi up succeeded")), HaveField("Failed", false), HaveField("Succeeded", true)),
+			And(HaveField("ThreadTS", thread), HaveField("Title", HavePrefix("Pulumi up succeeded")), HaveField("Failed", false), HaveField("Succeeded", true)),
 		))
+		Expect(client.replies).To(ConsistOf(HaveField("Body", HavePrefix("**Pulumi up succeeded"))))
+		Expect(client.bodies[5]).To(HavePrefix("## Pulumi up succeeded · group/project"))
+		Expect(client.notes[5]).To(HaveLen(1))
+	})
+
+	It("replies under the plan of an older pipeline but leaves the root of a newer one alone", func() {
+		plan(source("plan"))
+		older, err := os.ReadFile(path)
+		Expect(err).NotTo(HaveOccurred())
+
+		newer := source("plan")
+		newer.Metadata.PipelineId = "43"
+		plan(newer)
+		Expect(client.bodies[5]).To(ContainSubstring("<!-- gitlab-pipes:deployment:3433 -->"))
+		Expect(os.WriteFile(path, older, 0o600)).To(Succeed())
+
+		apply(source("deploy"), nil)
+
+		Expect(client.replies).To(ConsistOf(HaveField("Body", HavePrefix("**Pulumi up succeeded"))))
+		Expect(client.bodies).To(BeEmpty())
+		Expect(client.notes[5]).To(ConsistOf(HaveField("Body", And(
+			HavePrefix("## Pulumi preview · group/project"),
+			ContainSubstring("<!-- gitlab-pipes:deployment:3433 -->"),
+		))))
+	})
+
+	It("keeps both parents when GitLab refuses to link the plan reply", func() {
+		client.updateErr = errors.New("update refused")
+		plan(source("plan"))
+		Expect(client.bodies[5]).To(ContainSubstring("See the thread for details."))
+		Expect(client.replies).To(ConsistOf(HaveField("Body", HavePrefix("**Deployment plan**"))))
+
+		client.updateErr = nil
+		apply(source("deploy"), nil)
+		Expect(client.replies).To(ConsistOf(HaveField("Discussion", fmt.Sprintf("%040x", 5))))
+		Expect(posted.messages).To(ConsistOf(HaveField("UpdateTS", thread), HaveField("ThreadTS", thread)))
 	})
 
 	It("replies on every merge request but once on Slack", func() {
 		client.merged = append(client.merged, &clientgitlab.BasicMergeRequest{IID: 6, State: "merged", TargetBranch: "main"})
 
 		plan(source("plan"))
+		Expect(client.bodies[5]).To(ContainSubstring("[See the thread](#note_101)"))
+		Expect(client.bodies[6]).To(ContainSubstring("[See the thread](#note_102)"))
 		apply(source("deploy"), nil)
 
 		Expect(client.replies).To(ConsistOf(
 			And(HaveField("MergeRequest", int64(5)), HaveField("Discussion", fmt.Sprintf("%040x", 5))),
 			And(HaveField("MergeRequest", int64(6)), HaveField("Discussion", fmt.Sprintf("%040x", 6))),
 		))
-		Expect(posted.messages).To(HaveLen(1))
+		Expect(client.bodies).To(HaveLen(2))
+		Expect(posted.messages).To(ConsistOf(HaveField("UpdateTS", thread), HaveField("ThreadTS", thread)))
 	})
 
 	It("tells the merge requests GitLab names, whatever the handoff does", func() {
@@ -204,7 +273,7 @@ var _ = Describe("Report handoff", func() {
 
 		Expect(client.replies).To(BeEmpty())
 		Expect(client.bodies).To(HaveLen(1))
-		Expect(client.bodies).To(HaveKeyWithValue(int64(6), ContainSubstring("| Status | Applied |")))
+		Expect(client.bodies).To(HaveKeyWithValue(int64(6), ContainSubstring("**Status: Applied**")))
 	})
 
 	It("replies on Slack without the GitLab notes", func() {
@@ -216,7 +285,7 @@ var _ = Describe("Report handoff", func() {
 
 		Expect(client.notes).To(BeEmpty())
 		Expect(client.replies).To(BeEmpty())
-		Expect(posted.messages).To(ConsistOf(HaveField("ThreadTS", thread)))
+		Expect(posted.messages).To(ConsistOf(HaveField("UpdateTS", thread), HaveField("ThreadTS", thread)))
 		Expect(gitLabClients).To(Equal(1))
 		Expect(client.commits).To(HaveLen(1))
 	})
@@ -264,7 +333,7 @@ var _ = Describe("Report handoff", func() {
 
 			Expect(client.replies).To(BeEmpty())
 			Expect(client.bodies).To(HaveLen(1))
-			Expect(client.bodies[5]).To(ContainSubstring("| Status | " + strings.TrimSuffix(failed, ".") + " |"))
+			Expect(client.bodies[5]).To(ContainSubstring("**Status: " + strings.TrimSuffix(failed, ".") + "**"))
 			Expect(slackClients).To(BeZero())
 		},
 		Entry("another project", func(src *terraform.Source) { src.MergeRequest.ProjectId = "group/other" }),
@@ -356,7 +425,7 @@ var _ = Describe("Report handoff", func() {
 		plan(src)
 
 		Expect(client.bodies).To(HaveLen(1))
-		Expect(posted.messages).To(HaveLen(1))
+		Expect(posted.messages).To(HaveExactElements(HaveField("ThreadTS", ""), HaveField("ThreadTS", thread)))
 	})
 
 	It("replies on Slack when GitLab refuses the reply", func() {
@@ -365,7 +434,7 @@ var _ = Describe("Report handoff", func() {
 		apply(source("deploy"), errors.New("apply failed"))
 
 		Expect(client.replies).To(BeEmpty())
-		Expect(posted.messages).To(ConsistOf(HaveField("ThreadTS", thread)))
+		Expect(posted.messages).To(ConsistOf(HaveField("UpdateTS", thread), HaveField("ThreadTS", thread)))
 	})
 
 	It("replies in GitLab when Slack refuses the reply", func() {

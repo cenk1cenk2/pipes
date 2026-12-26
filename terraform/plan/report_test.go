@@ -165,7 +165,7 @@ var _ = Describe("Terraform merge request report", func() {
 			"<summary><code>&gt; move</code> <code>aws_sqs_queue.jobs</code> (moved from <code>aws_sqs_queue.legacy_jobs</code>)</summary>",
 		))
 		Expect(body).To(ContainSubstring(
-			"<summary><code>-/+ replace</code> <code>aws_db_instance.main</code> (destroy before create)</summary>\n\n```diff\n-/+ replace\n",
+			"<summary><code>-/+ replace</code> <code>aws_db_instance.main</code> (destroy before create)</summary>",
 		))
 		Expect(body).To(ContainSubstring("~ instance_type: \"t3.micro\" -> \"t3.small\""))
 		Expect(body).To(ContainSubstring("~ engine_version: \"15\" -> \"16\" # forces replacement"))
@@ -245,11 +245,13 @@ var _ = Describe("Terraform merge request report", func() {
 		Entry("an import by identity", `"change": {"actions": ["no-op"], "importing": {"identity": {"id": "i-123"}}}`,
 			[]string{"import"}, `imported by identity {"id": "i-123"}`, terraform.Summary{}),
 		Entry("an import that updates", `"change": {"actions": ["update"], "importing": {"id": "i-123"}}`,
-			[]string{"update", "import"}, "imported from i-123", terraform.Summary{Update: 1, UpdateWithoutPropertyChanges: 1}),
+			[]string{"update"}, "imported from i-123", terraform.Summary{Update: 1, UpdateWithoutPropertyChanges: 1}),
 		Entry("a move", `"previous_address": "aws_instance.old", "change": {"actions": ["no-op"]}`,
 			[]string{"move"}, "", terraform.Summary{}),
 		Entry("a move that updates", `"previous_address": "aws_instance.old", "change": {"actions": ["update"]}`,
-			[]string{"update", "move"}, "", terraform.Summary{Update: 1, UpdateWithoutPropertyChanges: 1}),
+			[]string{"update"}, "", terraform.Summary{Update: 1, UpdateWithoutPropertyChanges: 1}),
+		Entry("a move that replaces", `"previous_address": "aws_instance.old", "change": {"actions": ["delete", "create"]}`,
+			[]string{"replace"}, "destroy before create", terraform.Summary{Create: 1, Delete: 1}),
 		Entry("a read", `"change": {"actions": ["read"]}`,
 			[]string{"read"}, "", terraform.Summary{}),
 		Entry("a forget", `"change": {"actions": ["forget"]}`,
@@ -273,7 +275,7 @@ var _ = Describe("Terraform merge request report", func() {
 		),
 		Entry("a delete of a resource moved out of configuration",
 			`"previous_address": "aws_instance.old", "action_reason": "delete_because_no_move_target", "change": {"actions": ["delete"]}`,
-			[]string{"delete", "move"}, "because aws_instance.old was moved to aws_instance.web, which is not in configuration", terraform.Summary{Delete: 1}),
+			[]string{"delete"}, "target is not in configuration", terraform.Summary{Delete: 1}),
 		Entry("a delete of a module not in configuration", `"module_address": "module.app", "action_reason": "delete_because_no_module", "change": {"actions": ["delete"]}`,
 			[]string{"delete"}, "because module.app is not in configuration", terraform.Summary{Delete: 1}),
 		Entry("a delete of an instance key from a resource without repetition", `"action_reason": "delete_because_wrong_repetition", "change": {"actions": ["delete"]}`,
@@ -457,11 +459,7 @@ var _ = Describe("Terraform merge request report", func() {
 		body, err := terraform.RenderReport(report, terraform.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(body).To(ContainSubstring("| `= import` | 1 | 0 |"))
-		Expect(body).To(ContainSubstring("#### `= import` (1)"))
-		Expect(body).To(ContainSubstring(
-			"<summary><code>= import</code> <code>aws_instance.web</code> (imported from i-123)</summary>\n\n```diff\n= import\n~ instance_type: \"t3.micro\" -> \"t3.small\"\n```",
-		))
+		Expect(strings.Count(body, "~ instance_type:")).To(Equal(1))
 		Expect(body).To(ContainSubstring("<summary><code>~ update</code> <code>aws_instance.web</code> (imported from i-123)</summary>"))
 	})
 

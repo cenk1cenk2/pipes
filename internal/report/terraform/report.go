@@ -60,13 +60,19 @@ type (
 		Outputs   []Output
 	}
 
+	Parent struct {
+		Key  string
+		Name string
+	}
+
 	Resource struct {
-		Name         string
-		Id           string
-		PreviousName string
-		// names the component the resource belongs to, which the report lists it under.
-		Group    string
-		Retained bool
+		Name             string
+		Id               string
+		PreviousName     string
+		Parents          []Parent
+		Retained         bool
+		Imported         bool
+		ReplacementOrder string
 		// a grouping the tool keeps in its state alone, such as a Pulumi component,
 		// which the report lists by name rather than with a diff.
 		Component bool
@@ -168,20 +174,22 @@ func (c Change) changesProperty() bool {
 type (
 	reportView struct {
 		Report
+		Log       bool
+		Branch    string
 		TimeLabel string
 		Actions   []actionView
 		// leaves only the summary, for a note that tells what a deploy went through.
-		Brief bool
+		Brief      bool
+		CountsOnly bool
 		// what the plan of the default branch adds to its metadata, nil for any other.
 		Deploy *deployRows
 	}
 
 	// The job cells are already written as links.
 	deployRows struct {
-		Status    string
-		Branch    string
 		PlanJob   string
 		DeployJob string
+		NoteID    int64
 	}
 
 	actionView struct {
@@ -189,9 +197,7 @@ type (
 		Glyph                  string
 		WithoutPropertyChanges bool
 		Resources              []resourceView
-		// the components the action falls on, which a list of names tells enough of.
-		Components []resourceView
-		Outputs    []Output
+		Outputs                []Output
 	}
 
 	resourceView struct {
@@ -203,30 +209,51 @@ type (
 	}
 
 	resourceGroup struct {
-		Name      string
-		Resources []resourceView
-		Retained  int
+		Parent
+		Indent     string
+		Action     string
+		Glyph      string
+		Anchor     string
+		Count      int
+		Children   []resourceGroup
+		Resources  []resourceView
+		Components []resourceView
+		Retained   int
 	}
 )
 
 // Count is how many resources the action falls on, components included.
 func (action actionView) Count() int {
-	return len(action.Resources) + len(action.Components)
+	return len(action.Resources)
 }
 
-func (action actionView) Groups() []resourceGroup {
-	var groups []resourceGroup
+func (action actionView) Tree() resourceGroup {
+	root := resourceGroup{Action: action.Action, Glyph: action.Glyph}
 	for _, item := range action.Resources {
-		if len(groups) == 0 || groups[len(groups)-1].Name != item.Group {
-			groups = append(groups, resourceGroup{Name: item.Group})
+		group := &root
+		for depth, parent := range item.Parents {
+			last := len(group.Children) - 1
+			if last < 0 || group.Children[last].Key != parent.Key {
+				child := resourceGroup{Parent: parent, Action: action.Action, Glyph: action.Glyph, Indent: group.Indent + "  "}
+				if depth == 0 && item.Anchor != "" {
+					child.Anchor = item.Anchor + "-group"
+				}
+				group.Children = append(group.Children, child)
+			}
+			group = &group.Children[len(group.Children)-1]
+			group.Count++
+			if item.Retained {
+				group.Retained++
+			}
 		}
-		group := &groups[len(groups)-1]
-		group.Resources = append(group.Resources, item)
-		if item.Retained {
-			group.Retained++
+		if item.Component {
+			group.Components = append(group.Components, item)
+		} else {
+			group.Resources = append(group.Resources, item)
 		}
 	}
-	return groups
+
+	return root
 }
 
 func RenderReport(report Report, layout DiffLayout) (string, error) {
@@ -243,19 +270,48 @@ func RenderNote(report Report, note string, commit string) (string, error) {
 
 func newNoteView(report Report, note string, commit string) reportView {
 	view := newReportView(report, DiffUnified)
+	view.shortenNames()
 
 	prefix := anchor(strings.Join([]string{"pipes", note, commit}, "-"))
 	index := 0
 	for _, action := range view.Actions {
-		for _, resources := range [][]resourceView{action.Resources, action.Components} {
-			for i := range resources {
-				index++
-				resources[i].Anchor = fmt.Sprintf("%s-%s-%d", prefix, anchor(action.Action), index)
-			}
+		for i := range action.Resources {
+			index++
+			item := &action.Resources[i]
+			item.Anchor = fmt.Sprintf("%s-%s-%d", prefix, anchor(action.Action), index)
 		}
 	}
 
 	return view
+}
+
+func (view *reportView) shortenNames() {
+	for _, action := range view.Actions {
+		for i := range action.Resources {
+			item := &action.Resources[i]
+			if strings.HasPrefix(item.Id, "urn:pulumi:") {
+				item.Name = shortName(item.Name, item.Id)
+				item.Id = ""
+				item.Parents = slices.Clone(item.Parents)
+				for j, parent := range item.Parents {
+					item.Parents[j].Name = shortName(parent.Name, parent.Key)
+				}
+			}
+		}
+	}
+}
+
+func shortName(name string, urn string) string {
+	parts := strings.SplitN(urn, "::", 4)
+	if len(parts) != 4 {
+		return name
+	}
+	qualified := parts[2]
+	start := strings.LastIndex(qualified, "$") + 1
+	name = strings.TrimPrefix(name, qualified[:start])
+	typ := qualified[start:]
+
+	return strings.Replace(name, typ+"/", typ[strings.LastIndex(typ, ":")+1:]+"/", 1)
 }
 
 // RenderBrief writes the summary of the report alone, which names every resource with
@@ -292,24 +348,20 @@ func newReportView(report Report, layout DiffLayout) reportView {
 		}
 
 		if len(resources) > 0 || len(action.Outputs) > 0 || len(unchanged) == 0 {
-			physical, components := splitComponents(resources)
 			view.Actions = append(view.Actions, actionView{
-				Action:     action.Action,
-				Glyph:      Glyph(action.Action),
-				Resources:  newResourceViews(physical, layout),
-				Components: newResourceViews(components, layout),
-				Outputs:    action.Outputs,
+				Action:    action.Action,
+				Glyph:     Glyph(action.Action),
+				Resources: newResourceViews(resources, layout),
+				Outputs:   action.Outputs,
 			})
 		}
 
 		if len(unchanged) > 0 {
-			physical, components := splitComponents(unchanged)
 			view.Actions = append(view.Actions, actionView{
 				Action:                 action.Action,
 				Glyph:                  Glyph(action.Action),
 				WithoutPropertyChanges: true,
-				Resources:              newResourceViews(physical, layout),
-				Components:             newResourceViews(components, layout),
+				Resources:              newResourceViews(unchanged, layout),
 			})
 		}
 	}
@@ -346,7 +398,9 @@ func newResourceViews(resources []Resource, layout DiffLayout) []resourceView {
 	}
 
 	slices.SortStableFunc(views, func(left, right resourceView) int {
-		return strings.Compare(left.Group, right.Group)
+		return slices.CompareFunc(left.Parents, right.Parents, func(a Parent, b Parent) int {
+			return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.Key, b.Key))
+		})
 	})
 	return views
 }

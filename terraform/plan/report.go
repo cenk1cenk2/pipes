@@ -66,20 +66,21 @@ func parseTerraformShowPlan(output []byte, metadata terraform.Metadata) (terrafo
 
 		switch {
 		case change.Change.Actions.DestroyBeforeCreate():
-			details = append(details, "destroy before create")
+			resource.ReplacementOrder = "destroy before create"
 		case change.Change.Actions.CreateBeforeDestroy():
-			details = append(details, "create before destroy")
+			resource.ReplacementOrder = "create before destroy"
+		}
+		if resource.ReplacementOrder != "" {
+			details = append(details, resource.ReplacementOrder)
 		}
 
 		if reason := actionReason(change); reason != "" {
 			details = append(details, reason)
 		}
 
-		// an import and a move are operations of their own on top of the change the
-		// actions carry, the way Terraform counts an import next to the update it
-		// brings; a resource that only moved or is only imported carries no-op actions.
 		importing := change.Change.Importing
 		if importing != nil {
+			resource.Imported = true
 			if importing.ID != "" {
 				details = append(details, "imported from "+importing.ID)
 			} else {
@@ -89,16 +90,17 @@ func parseTerraformShowPlan(output []byte, metadata terraform.Metadata) (terrafo
 
 		resource.Detail = strings.Join(details, ", ")
 
-		if importing != nil {
-			resources["import"] = append(resources["import"], resource)
+		if action == "no-op" {
+			switch {
+			case importing != nil:
+				action = "import"
+			case moved:
+				action = "move"
+			default:
+				continue
+			}
 		}
-		if moved {
-			resources["move"] = append(resources["move"], resource)
-		}
-
-		if action != "no-op" {
-			resources[action] = append(resources[action], resource)
-		}
+		resources[action] = append(resources[action], resource)
 	}
 
 	outputs := map[string][]terraform.Output{}
@@ -166,7 +168,7 @@ func actionReason(change *tfjson.ResourceChange) string {
 	case tfjson.ActionReasonDeleteBecauseNoResourceConfig:
 		return fmt.Sprintf("because %s.%s is not in configuration", change.Type, change.Name)
 	case tfjson.ActionReasonDeleteBecauseNoMoveTarget:
-		return fmt.Sprintf("because %s was moved to %s, which is not in configuration", change.PreviousAddress, change.Address)
+		return "target is not in configuration"
 	case tfjson.ActionReasonDeleteBecauseNoModule:
 		return fmt.Sprintf("because %s is not in configuration", change.ModuleAddress)
 	case tfjson.ActionReasonDeleteBecauseWrongRepetition:

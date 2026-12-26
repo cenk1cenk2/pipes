@@ -2,6 +2,7 @@ package slack
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -64,7 +65,10 @@ var _ = Describe("Slack message", func() {
 			Expect(encode(message).Attachments).To(ConsistOf(HaveField("Color", color)))
 		},
 		Entry("failed apply", Message{Resources: "delete: 1", Destructive: true, Failed: true, ThreadTS: "1.2"}, colorFailed),
-		Entry("succeeded apply", Message{Resources: "delete: 1", Destructive: true, ThreadTS: "1.2"}, colorSucceeded),
+		Entry("failed over succeeded", Message{Resources: "delete: 1", Failed: true, Succeeded: true}, colorFailed),
+		Entry("succeeded apply", Message{Resources: "delete: 1", Destructive: true, Succeeded: true, ThreadTS: "1.2"}, colorSucceeded),
+		Entry("succeeded update", Message{Resources: "delete: 1", Succeeded: true, UpdateTS: "1.2"}, colorSucceeded),
+		Entry("plan reply", Message{Resources: "delete: 1", Destructive: true, ThreadTS: "1.2"}, colorDestructive),
 		Entry("destructive", Message{Resources: "delete: 1", Destructive: true}, colorDestructive),
 		Entry("resources", Message{Resources: "create: 1"}, colorChanged),
 		Entry("components", Message{Components: "create: 1"}, colorChanged),
@@ -121,6 +125,171 @@ var _ = Describe("Slack message", func() {
 		Expect(message.Attachments[0].Blocks.BlockSet).To(ConsistOf(HaveField("Elements.ElementSet", ConsistOf(And(
 			HaveField("Text.Text", job.Label), HaveField("URL", job.URL),
 		)))))
+	})
+
+	It("lists the changes of each action under a bold subhead in a code block", func() {
+		message := encode(Message{
+			Title:      "Plan",
+			Resources:  "create: 1, update: 2",
+			Components: "update: 1",
+			Changes: []ChangeGroup{
+				{Action: "create", Names: []string{"module.app.aws_s3_bucket.logs[\"<!channel> & ```\"]"}},
+				{Action: "update", Names: []string{"aws_instance.web", " ", "aws_instance.db (retained)"}},
+				{Action: "delete", Names: []string{"", " \n "}},
+			},
+		})
+
+		Expect(message.Attachments[0].Blocks.BlockSet).To(HaveExactElements(
+			HaveField("Fields", HaveExactElements(HaveField("Text", "*Components*"), HaveField("Text", "update: 1"))),
+			HaveField("Text", HaveValue(And(
+				HaveField("Type", clientslack.MarkdownType),
+				HaveField("Text", "*Create (1)*\n```\nmodule.app.aws_s3_bucket.logs[\"&lt;!channel&gt; &amp; ˋˋˋ\"]\n```"),
+			))),
+			HaveField("Text", HaveValue(HaveField("Text", "*Update (2)*\n```\naws_instance.web\naws_instance.db (retained)\n```"))),
+		))
+		Expect(message.Text).To(Equal("Plan\nResources: create: 1, update: 2\nComponents: update: 1\nChanges:\nCreate (1)\n" +
+			"module.app.aws_s3_bucket.logs[\"&lt;!channel&gt; &amp; ```\"]\nUpdate (2)\naws_instance.web\naws_instance.db (retained)"))
+		Expect(message.Text).NotTo(ContainSubstring("<!channel>"))
+	})
+
+	It("keeps markup out of the subhead", func() {
+		message := encode(Message{Title: "Plan", Changes: []ChangeGroup{
+			{Action: "*re*_place_ <!here>", Names: []string{"a.b"}},
+			{Action: " ** ", Names: []string{"c.d"}},
+		}})
+
+		Expect(message.Attachments[0].Blocks.BlockSet).To(HaveExactElements(
+			HaveField("Text", HaveValue(HaveField("Text", HavePrefix("*Replace &lt;!here&gt; (1)*\n")))),
+			HaveField("Text", HaveValue(HaveField("Text", HavePrefix("*Change (1)*\n")))),
+		))
+	})
+
+	It("shows a bounded number of full names and counts the rest", func() {
+		long := "module.a." + strings.Repeat("x", 150)
+		var updates, deletes []string
+		for i := range 15 {
+			updates = append(updates, fmt.Sprintf("%s[%d]", long, i))
+			deletes = append(deletes, fmt.Sprintf("aws_instance.web[%d]", i))
+		}
+		message := encode(Message{Title: "Plan", Resources: "update: 15, delete: 15", Changes: []ChangeGroup{
+			{Action: "update", Names: updates},
+			{Action: "delete", Names: deletes},
+			{Action: "replace", Names: []string{"aws_db_instance.main"}},
+		}})
+
+		blocks := message.Attachments[0].Blocks.BlockSet
+		Expect(blocks).To(HaveLen(4))
+		update := blocks[0].(*clientslack.SectionBlock).Text.Text
+		Expect(update).To(HavePrefix("*Update (15)*\n```\n" + long + "[0]\n"))
+		Expect(strings.Count(update, "\n")).To(Equal(15 + 2))
+		deleted := blocks[1].(*clientslack.SectionBlock).Text.Text
+		Expect(deleted).To(Equal("*Delete (15)*\n```\naws_instance.web[0]\naws_instance.web[1]\naws_instance.web[2]\naws_instance.web[3]\naws_instance.web[4]\n```"))
+		Expect(blocks[2]).To(HaveField("Text.Text", "*Replace (1)*"))
+		Expect(blocks[3]).To(HaveField("ContextElements.Elements", ConsistOf(HaveField("Text", "… and 11 more"))))
+		for _, block := range blocks[:2] {
+			Expect(utf8.RuneCountInString(block.(*clientslack.SectionBlock).Text.Text)).To(BeNumerically("<=", sectionMax))
+		}
+		Expect(utf8.RuneCountInString(message.Text)).To(BeNumerically("<=", fallbackMax))
+		Expect(message.Text).To(HaveSuffix("\n… and 11 more"))
+	})
+
+	It("keeps a section of oversized names within the limits of Slack", func() {
+		huge := strings.Repeat("&", 5000)
+		message := encode(Message{Title: "Plan", Changes: []ChangeGroup{{Action: strings.Repeat("&", 500), Names: []string{huge, huge, "a.b"}}}})
+
+		blocks := message.Attachments[0].Blocks.BlockSet
+		Expect(blocks).To(HaveLen(2))
+		Expect(utf8.RuneCountInString(blocks[0].(*clientslack.SectionBlock).Text.Text)).To(BeNumerically("<=", sectionMax))
+		Expect(blocks[0].(*clientslack.SectionBlock).Text.Text).To(HaveSuffix("\na.b\n```"))
+		Expect(blocks[1]).To(HaveField("ContextElements.Elements", ConsistOf(HaveField("Text", "… and 1 more"))))
+		Expect(utf8.RuneCountInString(message.Text)).To(BeNumerically("<=", fallbackMax))
+	})
+
+	It("keeps the Resources row without any changes", func() {
+		message := encode(Message{Title: "Plan", Resources: "create: 1", Changes: []ChangeGroup{{Action: "create", Names: []string{"", " \n "}}, {Action: "update"}}})
+
+		Expect(message.Text).To(Equal("Plan\nResources: create: 1"))
+		Expect(message.Attachments[0].Blocks.BlockSet).To(ConsistOf(
+			HaveField("Fields", HaveExactElements(HaveField("Text", "*Resources*"), HaveField("Text", "create: 1"))),
+		))
+	})
+
+	It("opens the pipeline and the job from buttons in one row", func() {
+		pipeline := Link{Label: "Pipeline #7", URL: "https://gitlab.test/-/pipelines/7"}
+		job := Link{Label: "tf-plan", URL: "https://gitlab.test/-/jobs/42"}
+		message := encode(Message{Title: "Terraform plan", Pipeline: pipeline, Job: job})
+
+		Expect(message.Text).To(Equal("Terraform plan\n<https://gitlab.test/-/pipelines/7|Pipeline #7>\n<https://gitlab.test/-/jobs/42|tf-plan>"))
+		Expect(message.Attachments[0].Blocks.BlockSet).To(ConsistOf(HaveField("Elements.ElementSet", HaveExactElements(
+			And(HaveField("ActionID", "open_pipeline"), HaveField("Text.Text", pipeline.Label), HaveField("URL", pipeline.URL)),
+			And(HaveField("ActionID", "open_job"), HaveField("Text.Text", job.Label), HaveField("URL", job.URL)),
+		))))
+	})
+
+	It("opens the deploy job from a button after the pipeline and the job", func() {
+		pipeline := Link{Label: "Pipeline #7", URL: "https://gitlab.test/-/pipelines/7"}
+		job := Link{Label: "tf-plan", URL: "https://gitlab.test/-/jobs/42"}
+		deploy := Link{Label: "tf-apply", URL: "https://gitlab.test/-/jobs/43"}
+		message := encode(Message{Title: "Terraform plan", Pipeline: pipeline, Job: job, DeployJob: deploy})
+
+		Expect(message.Text).To(HaveSuffix("\n<https://gitlab.test/-/jobs/42|tf-plan>\n<https://gitlab.test/-/jobs/43|tf-apply>"))
+		Expect(message.Attachments[0].Blocks.BlockSet).To(ConsistOf(HaveField("Elements.ElementSet", HaveExactElements(
+			HaveField("ActionID", "open_pipeline"),
+			HaveField("ActionID", "open_job"),
+			And(HaveField("ActionID", "open_deploy_job"), HaveField("Text.Text", deploy.Label), HaveField("URL", deploy.URL)),
+		))))
+	})
+
+	DescribeTable(
+		"keeps a safe button when the other link is unsafe",
+		func(pipeline Link, job Link, id string, label string) {
+			message := encode(Message{Title: "Plan", Pipeline: pipeline, Job: job})
+
+			Expect(message.Text).NotTo(ContainSubstring("secret"))
+			Expect(message.Attachments[0].Blocks.BlockSet).To(ConsistOf(HaveField("Elements.ElementSet", ConsistOf(
+				And(HaveField("ActionID", id), HaveField("Text.Text", label)),
+			))))
+		},
+		Entry("unsafe pipeline", Link{Label: "Pipeline", URL: "https://user:secret@gitlab.test/"}, Link{Label: "Job", URL: "https://gitlab.test/job"}, "open_job", "Job"),
+		Entry("unlabelled pipeline", Link{URL: "https://gitlab.test/secret"}, Link{Label: "Job", URL: "https://gitlab.test/job"}, "open_job", "Job"),
+		Entry("unsafe job", Link{Label: "Pipeline", URL: "https://gitlab.test/pipeline"}, Link{Label: "Job", URL: "javascript:secret"}, "open_pipeline", "Pipeline"),
+	)
+
+	DescribeTable(
+		"validates the deploy job apart from the other buttons",
+		func(message Message, ids ...string) {
+			message.Title = "Plan"
+			matchers := []any{}
+			for _, id := range ids {
+				matchers = append(matchers, HaveField("ActionID", id))
+			}
+
+			encoded := encode(message)
+			Expect(encoded.Text).NotTo(ContainSubstring("secret"))
+			Expect(encoded.Attachments[0].Blocks.BlockSet).To(ConsistOf(HaveField("Elements.ElementSet", HaveExactElements(matchers...))))
+		},
+		Entry(
+			"unsafe deploy job",
+			Message{Job: Link{Label: "Job", URL: "https://gitlab.test/job"}, DeployJob: Link{Label: "Deploy", URL: "https://user:secret@gitlab.test/"}},
+			"open_job",
+		),
+		Entry(
+			"unlabelled deploy job",
+			Message{Pipeline: Link{Label: "Pipeline", URL: "https://gitlab.test/p"}, DeployJob: Link{URL: "https://gitlab.test/secret"}},
+			"open_pipeline",
+		),
+		Entry(
+			"only the deploy job",
+			Message{Pipeline: Link{Label: "Pipeline", URL: "javascript:secret"}, Job: Link{Label: "Job"}, DeployJob: Link{Label: "Deploy", URL: "https://gitlab.test/deploy"}},
+			"open_deploy_job",
+		),
+	)
+
+	It("adds no buttons without safe links", func() {
+		message := encode(Message{Title: "Plan", Pipeline: Link{Label: "Pipeline", URL: "ftp://gitlab.test/"}, Job: Link{Label: "Job"}})
+
+		Expect(message.Text).To(Equal("Plan"))
+		Expect(message.Attachments[0].Blocks.BlockSet).To(BeEmpty())
 	})
 
 	DescribeTable(

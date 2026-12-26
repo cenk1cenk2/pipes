@@ -3,7 +3,6 @@ package terraform
 import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
-	"slices"
 )
 
 // The counts a plan summary file carries, in the shape both pipes have always
@@ -17,14 +16,9 @@ type Summary struct {
 	UpdateWithoutPropertyChanges int `json:"update_without_property_changes,omitzero"`
 }
 
-// A replacement costs a create and a delete, but a tool that also reports the two
-// halves as their own actions would then have them counted twice. Those halves win
-// whenever the plan carries them.
+// GitLab counts a replacement as both a create and a delete.
 func Summarize(report Report) Summary {
 	summary := Summary{}
-	hasReplacementDetails := slices.ContainsFunc(report.Actions, func(action Action) bool {
-		return action.Action == "create-replacement" || action.Action == "delete-replaced"
-	})
 
 	for _, action := range report.Actions {
 		count := len(action.Resources)
@@ -42,10 +36,8 @@ func Summarize(report Report) Summary {
 		case "delete", "delete-replaced":
 			summary.Delete += count
 		case "replace":
-			if !hasReplacementDetails {
-				summary.Create += count
-				summary.Delete += count
-			}
+			summary.Create += count
+			summary.Delete += count
 		}
 	}
 

@@ -95,7 +95,6 @@ var _ = Describe("Terraform merge request report", func() {
 <summary><code>+ create</code> <code>one</code></summary>
 
 ` + "```diff" + `
-+ create
 + name: "one"
 ` + "```" + `
 
@@ -106,7 +105,6 @@ var _ = Describe("Terraform merge request report", func() {
 <summary><code>&gt; move</code> <code>two</code> (moved from <code>old-two</code>)</summary>
 
 ` + "```diff" + `
-> move
 No attribute changes.
 ` + "```" + `
 
@@ -315,7 +313,7 @@ No attribute changes.
 		It("keeps a value with backticks inside the code block", func() {
 			body := render(terraform.Change{Name: "script", Action: terraform.ChangeCreate, After: "\"echo ```\""})
 
-			Expect(body).To(ContainSubstring("````diff\n~ update\n+ script: \"echo ```\"\n````"))
+			Expect(body).To(ContainSubstring("````diff\n+ script: \"echo ```\"\n````"))
 		})
 	})
 
@@ -465,7 +463,7 @@ No attribute changes.
 		Entry(nil, "something-else", "?"),
 	)
 
-	It("labels every resource with its operation in the summary, its section and the diff it opens", func() {
+	It("keeps the replacement order in the heading and only properties in the diff", func() {
 		body, err := terraform.RenderReport(terraform.Report{
 			Title: "Example report",
 			Actions: []terraform.Action{{
@@ -481,7 +479,6 @@ No attribute changes.
 <summary><code>-/+ replace</code> <code>one</code> (create before destroy)</summary>
 
 ` + "```diff" + `
--/+ replace
 No attribute changes.
 ` + "```" + `
 `)))
@@ -502,10 +499,10 @@ No attribute changes.
 		plan, err := terraform.RenderNote(report, "tf-plan:production", "d313b40")
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(plan).To(ContainSubstring("- `+ create`: " +
-			"[`aws_s3_bucket.logs`](#pipes-tf-plan-production-d313b40-create-1), " +
-			"[`aws_s3_bucket.assets`](#pipes-tf-plan-production-d313b40-create-2)\n"))
-		Expect(plan).To(ContainSubstring("- `+/. create+forget`: [`aws_db_instance.main`](#pipes-tf-plan-production-d313b40-create-forget-3)\n"))
+		Expect(plan).To(ContainSubstring("#### `+ create` (2)\n\n" +
+			"- [`aws_s3_bucket.logs`](#pipes-tf-plan-production-d313b40-create-1)\n" +
+			"- [`aws_s3_bucket.assets`](#pipes-tf-plan-production-d313b40-create-2)\n"))
+		Expect(plan).To(ContainSubstring("#### `+/. create+forget` (1)\n\n- [`aws_db_instance.main`](#pipes-tf-plan-production-d313b40-create-forget-3)\n"))
 		for _, name := range []string{"create-1", "create-2", "create-forget-3"} {
 			Expect(strings.Count(plan, `<a name="pipes-tf-plan-production-d313b40-`+name+`"></a>`)).To(Equal(1), name)
 		}

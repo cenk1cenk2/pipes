@@ -100,7 +100,7 @@ var _ = Describe("Child pipeline report", func() {
 
 	apply := func() {
 		GinkgoHelper()
-		posted.messages, listed = nil, nil
+		posted.messages, listed, client.replies = nil, nil, nil
 		reporting := terraform.NewReporting(source("deploy"))
 
 		Expect(reporting.Apply(context.Background(), fixtures.Task("apply"), func(_ context.Context) error { return nil })).To(Succeed())
@@ -109,13 +109,13 @@ var _ = Describe("Child pipeline report", func() {
 	It("posts the plan and replies under it once a trigger job of the push pipeline confirms the child", func() {
 		Expect(plan(source("plan"))).To(Succeed())
 
-		Expect(posted.messages).To(ConsistOf(HaveField("ThreadTS", "")))
+		Expect(posted.messages).To(HaveExactElements(HaveField("ThreadTS", ""), HaveField("ThreadTS", thread)))
 		Expect(listed).To(Equal([]int64{41, 41}), "pages through the trigger jobs of the parent")
 		Expect(client.bodies).To(HaveKey(int64(5)))
 
 		apply()
 
-		Expect(posted.messages).To(ConsistOf(HaveField("ThreadTS", thread)))
+		Expect(posted.messages).To(ConsistOf(HaveField("UpdateTS", thread), HaveField("ThreadTS", thread)))
 		Expect(listed).To(Equal([]int64{41, 41}))
 		Expect(client.replies).To(HaveLen(1))
 	})
@@ -182,7 +182,7 @@ var _ = Describe("Child pipeline report", func() {
 
 		Expect(plan(src)).To(Succeed())
 
-		Expect(posted.messages).To(HaveLen(1))
+		Expect(posted.messages).To(HaveLen(2))
 		Expect(listed).To(BeEmpty())
 	})
 

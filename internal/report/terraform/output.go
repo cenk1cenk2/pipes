@@ -42,7 +42,8 @@ type Message struct {
 
 	// what a plan was told under, filled by the destinations of the plan and read by the
 	// ones of its apply.
-	parents *handoff
+	parents  *handoff
+	otherJob *clientgitlab.Job
 }
 
 func (m Message) outcome() (string, string) {
@@ -120,6 +121,16 @@ func (d mergeRequestDestination) Send(ctx context.Context, t *Task, message Mess
 
 		return nil
 	}
+	if message.Kind != PlanMessage {
+		name := config.DeployJob
+		if message.Kind == ApplyMessage {
+			name = config.PlanJob
+		}
+		message.otherJob, err = d.src.pipelineJob(ctx, t, client, name)
+		if err != nil {
+			t.Log.Warn(fmt.Sprintf("Could not link job %s: %s", name, err))
+		}
+	}
 
 	var errs []error
 	for _, output := range outputs {
@@ -178,12 +189,22 @@ func (s gitLabSender) Send(ctx context.Context, t *Task, message Message) error 
 	config.Identifier = s.src.identifier("")
 	config.LegacyIdentifiers = []string{s.src.identifier(":deploy-planned"), s.src.Metadata.JobName}
 
-	var body string
+	var body, details, pipeline string
+	var view reportView
 	var err error
+	report := *message.Report
+	report.Title = s.src.reportTitle(report.Title)
 	if message.Kind == DeployPlanMessage {
-		body, err = s.planned(ctx, t, *message.Report, config.Identifier)
+		pipeline = s.src.Metadata.PipelineId
+		view = s.planned(report, config.Identifier+":deploy:"+pipeline, message.otherJob)
+		details, err = renderReport(view)
+		if err != nil {
+			return err
+		}
+		view.CountsOnly = true
+		body, err = renderReport(view)
 	} else {
-		body, err = RenderNote(*message.Report, config.Identifier, s.src.commit())
+		body, err = RenderNote(report, config.Identifier, s.src.commit())
 	}
 	if err != nil {
 		return err
@@ -191,10 +212,28 @@ func (s gitLabSender) Send(ctx context.Context, t *Task, message Message) error 
 
 	for _, mergeRequest := range message.MergeRequests {
 		config.MergeRequestIid = mergeRequest.IID
+		config.SourceBranch = mergeRequest.SourceBranch
 
-		discussion, err := gitlab.UpsertPlanDiscussion(ctx, s.client, config, body)
+		discussion, err := gitlab.UpsertPlanDiscussion(ctx, s.client, config, body, pipeline)
 		if err != nil {
 			return err
+		}
+		if details != "" {
+			plan := gitlab.PlanReply("Deployment plan", mergeRequest.TargetBranch, details)
+			note, err := gitlab.ReplyPlanDiscussion(ctx, s.client, config, discussion, plan)
+			if err != nil {
+				return err
+			}
+
+			// The reply is already there, so a missing link must not cost the apply its parent.
+			view.Deploy.NoteID = note
+			linked, err := renderReport(view)
+			if err == nil {
+				err = gitlab.UpdateDeployment(ctx, s.client, config, discussion, pipeline, body, linked)
+			}
+			if err != nil {
+				t.Log.Warn(fmt.Sprintf("Could not link the deployment plan on %s!%d: %s", config.ProjectId, mergeRequest.IID, err))
+			}
 		}
 		message.parents.Discussions[mergeRequest.IID] = discussion
 
@@ -225,8 +264,6 @@ func (s gitLabSender) upsert(ctx context.Context, t *Task, config gitlab.MergeRe
 	return nil
 }
 
-// slackOutput tells a channel the counts of a plan and where its job is, but never a
-// resource or a value, since a channel reaches people the project may not.
 type slackOutput struct {
 	src *Source
 }
@@ -298,28 +335,53 @@ func (s slackSender) Send(ctx context.Context, t *Task, message Message) error {
 	}
 
 	if message.Kind == ApplyMessage {
-		outcome, status := message.outcome()
-		reply := s.src.slackMessage(s.src.Labels.Apply+" "+outcome, message.MergeRequests)
-		reply.Note = fmt.Sprintf("%s. Finished at %s.", status, message.finished())
-		reply.Failed = message.Failed
-		reply.ThreadTS = message.parents.Slack.Thread
-
-		if _, err := s.adapter.Send(ctx, reply); err != nil {
-			return fmt.Errorf("reply to the plan summary on Slack: %w", err)
+		outcome, _ := message.outcome()
+		title := s.src.Labels.Apply + " " + outcome
+		root := s.src.slackMessage(title, message.MergeRequests)
+		root.UpdateTS = message.parents.Slack.Thread
+		root.Failed, root.Succeeded = message.Failed, !message.Failed
+		if message.Failed {
+			root.Note = "Deployment failed. Changes may be partially applied."
 		}
+		reply := root
+		reply.ThreadTS, reply.UpdateTS = root.UpdateTS, ""
+		if message.Report != nil {
+			plan, _ := s.src.slackPlan(*message.Report, message.MergeRequests)
+			root.Resources, root.Components = plan.Resources, plan.Components
+			if message.Report.Metadata.PlanTime != "" {
+				root.Context = plan.Context
+			}
+		}
+		finished := " · Finished at " + message.finished()
+		root.Context += finished
+		reply.Context += finished
+		if job := message.otherJob; job != nil && job.WebURL != "" {
+			root.DeployJob = root.Job
+			root.Job = slack.Link{Label: job.Name, URL: job.WebURL}
+		}
+		_, updateErr := s.adapter.Send(ctx, root)
+		_, replyErr := s.adapter.Send(ctx, reply)
 
-		t.Log.Info("Replied to the plan summary on Slack.")
-
-		return nil
+		return errors.Join(updateErr, replyErr)
 	}
 
-	thread, err := s.adapter.Send(ctx, s.src.slackPlan(*message.Report, message.MergeRequests))
+	plan, planTime := s.src.slackPlan(*message.Report, message.MergeRequests)
+	if job := message.otherJob; job != nil && job.WebURL != "" {
+		plan.DeployJob = slack.Link{Label: job.Name, URL: job.WebURL}
+	}
+	thread, err := s.adapter.Send(ctx, plan)
 	if err != nil {
 		return fmt.Errorf("post the plan summary to Slack: %w", err)
 	}
 
 	if thread != "" {
 		message.parents.Slack = handoffSlack{Channel: s.src.Slack.Channel, Thread: thread}
+		reply := plan
+		reply.Title = strings.TrimSuffix(cmp.Or(message.Report.Title, "Plan"), " report") + " recorded"
+		reply.Context, reply.ThreadTS = planTime, thread
+		if _, err := s.adapter.Send(ctx, reply); err != nil {
+			t.Log.Warn(fmt.Sprintf("Could not post the plan event in the Slack thread: %s", err))
+		}
 	}
 
 	t.Log.Info("Posted the plan summary to Slack.")
@@ -327,23 +389,32 @@ func (s slackSender) Send(ctx context.Context, t *Task, message Message) error {
 	return nil
 }
 
+func (s *Source) reportTitle(title string) string {
+	title = strings.TrimSuffix(cmp.Or(title, "Plan"), " report")
+	if project := cmp.Or(s.Slack.ProjectPath, s.MergeRequest.ProjectId); project != "" {
+		return title + " · " + project
+	}
+
+	return title
+}
+
 func (s *Source) slackMessage(title string, mergeRequests []*clientgitlab.BasicMergeRequest) slack.Message {
 	metadata := s.Metadata
 	message := slack.Message{
-		Title:   title + " · " + cmp.Or(s.Slack.ProjectPath, s.MergeRequest.ProjectId),
+		Title:   s.reportTitle(title),
 		Context: "Branch: " + s.MergeRequest.DefaultBranch,
 	}
 	if metadata.Target != "" {
 		message.Context += " · " + cmp.Or(s.Labels.Target, "Target") + ": " + metadata.Target
 	}
 	if metadata.CommitShortSha != "" {
-		message.Context += " · " + metadata.CommitShortSha
+		message.Context += " · Commit: " + metadata.CommitShortSha
 	}
 	if s.Slack.ProjectUrl != "" {
 		message.Links = append(message.Links, slack.Link{Label: "Repository", URL: s.Slack.ProjectUrl})
 	}
 	if metadata.PipelineUrl != "" {
-		message.Links = append(message.Links, slack.Link{Label: "Pipeline", URL: metadata.PipelineUrl})
+		message.Pipeline = slack.Link{Label: "Pipeline", URL: metadata.PipelineUrl}
 	}
 	for _, mr := range mergeRequests {
 		if mr.WebURL != "" {
@@ -357,14 +428,34 @@ func (s *Source) slackMessage(title string, mergeRequests []*clientgitlab.BasicM
 	return message
 }
 
-func (s *Source) slackPlan(report Report, mergeRequests []*clientgitlab.BasicMergeRequest) slack.Message {
-	message := s.slackMessage(strings.TrimSuffix(cmp.Or(report.Title, "Plan"), " report"), mergeRequests)
+func (s *Source) slackPlan(report Report, mergeRequests []*clientgitlab.BasicMergeRequest) (slack.Message, string) {
+	message := s.slackMessage(report.Title, mergeRequests)
 
 	var resources, components []string
 	for _, action := range report.Actions {
 		physical, groups := splitComponents(action.Resources)
 		if len(physical) > 0 {
 			resources = append(resources, fmt.Sprintf("%s: %d", action.Action, len(physical)))
+			if s.Slack.Token != "" && s.Slack.Channel != "" {
+				group := slack.ChangeGroup{Action: action.Action}
+				for _, resource := range physical {
+					name := resource.Name
+					if resource.PreviousName != "" {
+						name += " (moved from " + resource.PreviousName + ")"
+					}
+					if resource.Imported && action.Action != "import" {
+						name += " (import)"
+					}
+					if resource.ReplacementOrder != "" {
+						name += " (" + resource.ReplacementOrder + ")"
+					}
+					if resource.Retained {
+						name += " (retained)"
+					}
+					group.Names = append(group.Names, name)
+				}
+				message.Changes = append(message.Changes, group)
+			}
 		}
 		if len(groups) > 0 {
 			components = append(components, fmt.Sprintf("%s: %d", action.Action, len(groups)))
@@ -379,16 +470,17 @@ func (s *Source) slackPlan(report Report, mergeRequests []*clientgitlab.BasicMer
 	message.Components = strings.Join(components, ", ")
 
 	label, stamp := report.Metadata.planTimestamp()
-	message.Note = "Planned at " + stamp + "."
+	planTime := "Planned at " + stamp
 	if label == "Report time" {
-		message.Note = "Reported at " + stamp + "."
+		planTime = "Reported at " + stamp
 	}
+	message.Context += " · " + planTime
 
 	if report.HasOutputs() && !report.HasResources() {
-		message.Note = "Only outputs changed. " + message.Note
+		message.Note = "Only outputs changed."
 	} else if !report.HasResources() {
-		message.Note = "No changes. " + message.Note
+		message.Note = "No changes."
 	}
 
-	return message
+	return message, planTime
 }
