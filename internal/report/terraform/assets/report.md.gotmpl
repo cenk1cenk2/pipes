@@ -1,6 +1,12 @@
 {{- define "resource" -}}
 <code>{{ .Name | html }}</code>{{ if .Id }} (<code>{{ .Id | html }}</code>){{ end }}{{ if .PreviousName }} (moved from <code>{{ .PreviousName | html }}</code>){{ end }}{{ if .Detail }} ({{ .Detail | html }}){{ end }}
 {{- end -}}
+{{- define "group" -}}
+<code>{{ .Name | html }}</code> ({{ len .Resources }} resource{{ if ne (len .Resources) 1 }}s{{ end }}{{ if .Retained }}, {{ .Retained }} retained on delete{{ end }})
+{{- end -}}
+{{- define "components" -}}
+{{ len .Components }} component{{ if ne (len .Components) 1 }}s{{ end }}
+{{- end -}}
 {{- define "summary" -}}
 ### Summary
 
@@ -8,14 +14,17 @@
 | Action | Resources | {{ .Labels.Outputs }} |
 | --- | ---: | ---: |
 {{- range .Actions }}
-| `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }} | {{ len .Resources }} | {{ len .Outputs }} |
+| `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }} | {{ .Count }} | {{ len .Outputs }} |
 {{- end }}
 
 Total planned actions: {{ .Total }}.
 {{- if .HasResources }}
 {{ range .Actions }}
-{{- if .Resources }}
-- `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }}: {{ range $index, $resource := .Resources }}{{ if $index }}, {{ end }}{{ if $resource.Anchor }}[`{{ $resource.Name }}`](#{{ $resource.Anchor }}){{ else }}`{{ $resource.Name }}`{{ end }}{{ if $resource.PreviousName }} (moved from `{{ $resource.PreviousName }}`){{ end }}{{ if $resource.Detail }} ({{ $resource.Detail }}){{ end }}{{ end }}
+{{- if .Count }}
+- `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }}: {{ range $i, $group := .Groups }}{{ if $i }}, {{ end }}
+{{- if and .Name (index .Resources 0).Anchor }}[{{ template "group" . }}](#{{ (index .Resources 0).Anchor }}-group)
+{{- else }}{{ if .Name }}{{ template "group" . }}: {{ end }}{{ range $index, $resource := .Resources }}{{ if $index }}, {{ end }}{{ if $resource.Anchor }}[`{{ $resource.Name }}`](#{{ $resource.Anchor }}){{ else }}`{{ $resource.Name }}`{{ end }}{{ if $resource.PreviousName }} (moved from `{{ $resource.PreviousName }}`){{ end }}{{ if $resource.Detail }} ({{ $resource.Detail }}){{ end }}{{ end }}{{ end }}{{ end }}
+{{- if .Components }}{{ if .Resources }}, {{ end }}{{ if (index .Components 0).Anchor }}[{{ template "components" . }}](#{{ (index .Components 0).Anchor }}-components){{ else }}{{ template "components" . }}{{ end }}{{ end }}
 {{- end }}
 {{- end }}
 {{- end }}
@@ -75,9 +84,15 @@ This report carries the plan metadata, the action planned for every resource wit
 ### Resources
 
 {{- range $action := .Actions }}
-{{- if .Resources }}
+{{- if .Count }}
 
-#### `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }} ({{ len .Resources }})
+#### `{{ .Glyph }} {{ .Action }}`{{ if .WithoutPropertyChanges }} without property changes{{ end }} ({{ .Count }})
+{{- range .Groups }}
+{{- if .Name }}
+
+<details open>
+<summary>{{ with (index .Resources 0).Anchor }}<a name="{{ . }}-group"></a>{{ end }}{{ template "group" . }}</summary>
+{{- end }}
 {{- range .Resources }}
 
 <details open>
@@ -87,6 +102,21 @@ This report carries the plan metadata, the action planned for every resource wit
 {{ $action.Glyph }} {{ $action.Action }}
 {{ .Diff }}
 {{ .Fence }}
+
+</details>
+{{- end }}
+{{- if .Name }}
+
+</details>
+{{- end }}
+{{- end }}
+{{- if .Components }}
+
+<details>
+<summary>{{ with (index .Components 0).Anchor }}<a name="{{ . }}-components"></a>{{ end }}<code>{{ $action.Glyph | html }} {{ $action.Action }}</code> {{ template "components" . }}</summary>
+{{ range .Components }}
+- <code>{{ .Name | html }}</code>{{ if .Detail }} ({{ .Detail | html }}){{ end }}
+{{- end }}
 
 </details>
 {{- end }}

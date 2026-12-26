@@ -20,6 +20,8 @@ type (
 
 	stateResource struct {
 		URN    string         `json:"urn"`
+		Parent string         `json:"parent"`
+		Custom bool           `json:"custom"`
 		Inputs map[string]any `json:"inputs"`
 		// a resource that is pending deletion after a replacement shares its urn
 		// with the one that replaced it.

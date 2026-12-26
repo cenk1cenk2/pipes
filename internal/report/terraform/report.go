@@ -61,6 +61,12 @@ type (
 		Name         string
 		Id           string
 		PreviousName string
+		// names the component the resource belongs to, which the report lists it under.
+		Group    string
+		Retained bool
+		// a grouping the tool keeps in its state alone, such as a Pulumi component,
+		// which the report lists by name rather than with a diff.
+		Component bool
 		// qualifies the action the resource is listed under, such as the order a
 		// replacement runs in or what an import reads the resource from.
 		Detail  string
@@ -158,7 +164,9 @@ type (
 		Glyph                  string
 		WithoutPropertyChanges bool
 		Resources              []resourceView
-		Outputs                []Output
+		// the components the action falls on, which a list of names tells enough of.
+		Components []resourceView
+		Outputs    []Output
 	}
 
 	resourceView struct {
@@ -168,7 +176,33 @@ type (
 		// names the resource's section, which the summary links to.
 		Anchor string
 	}
+
+	resourceGroup struct {
+		Name      string
+		Resources []resourceView
+		Retained  int
+	}
 )
+
+// Count is how many resources the action falls on, components included.
+func (action actionView) Count() int {
+	return len(action.Resources) + len(action.Components)
+}
+
+func (action actionView) Groups() []resourceGroup {
+	var groups []resourceGroup
+	for _, item := range action.Resources {
+		if len(groups) == 0 || groups[len(groups)-1].Name != item.Group {
+			groups = append(groups, resourceGroup{Name: item.Group})
+		}
+		group := &groups[len(groups)-1]
+		group.Resources = append(group.Resources, item)
+		if item.Retained {
+			group.Retained++
+		}
+	}
+	return groups
+}
 
 func RenderReport(report Report, layout DiffLayout) (string, error) {
 	return renderReport(newReportView(report, layout))
@@ -184,9 +218,11 @@ func RenderNote(report Report, note string, commit string) (string, error) {
 	prefix := anchor(strings.Join([]string{"pipes", note, commit}, "-"))
 	index := 0
 	for _, action := range view.Actions {
-		for i := range action.Resources {
-			index++
-			action.Resources[i].Anchor = fmt.Sprintf("%s-%s-%d", prefix, anchor(action.Action), index)
+		for _, resources := range [][]resourceView{action.Resources, action.Components} {
+			for i := range resources {
+				index++
+				resources[i].Anchor = fmt.Sprintf("%s-%s-%d", prefix, anchor(action.Action), index)
+			}
 		}
 	}
 
@@ -224,25 +260,42 @@ func newReportView(report Report, layout DiffLayout) reportView {
 		}
 
 		if len(resources) > 0 || len(action.Outputs) > 0 || len(unchanged) == 0 {
+			physical, components := splitComponents(resources)
 			view.Actions = append(view.Actions, actionView{
-				Action:    action.Action,
-				Glyph:     Glyph(action.Action),
-				Resources: newResourceViews(resources, layout),
-				Outputs:   action.Outputs,
+				Action:     action.Action,
+				Glyph:      Glyph(action.Action),
+				Resources:  newResourceViews(physical, layout),
+				Components: newResourceViews(components, layout),
+				Outputs:    action.Outputs,
 			})
 		}
 
 		if len(unchanged) > 0 {
+			physical, components := splitComponents(unchanged)
 			view.Actions = append(view.Actions, actionView{
 				Action:                 action.Action,
 				Glyph:                  Glyph(action.Action),
 				WithoutPropertyChanges: true,
-				Resources:              newResourceViews(unchanged, layout),
+				Resources:              newResourceViews(physical, layout),
+				Components:             newResourceViews(components, layout),
 			})
 		}
 	}
 
 	return view
+}
+
+func splitComponents(resources []Resource) ([]Resource, []Resource) {
+	var physical, components []Resource
+	for _, resource := range resources {
+		if resource.Component {
+			components = append(components, resource)
+		} else {
+			physical = append(physical, resource)
+		}
+	}
+
+	return physical, components
 }
 
 func newResourceViews(resources []Resource, layout DiffLayout) []resourceView {
@@ -260,6 +313,9 @@ func newResourceViews(resources []Resource, layout DiffLayout) []resourceView {
 		})
 	}
 
+	slices.SortStableFunc(views, func(left, right resourceView) int {
+		return strings.Compare(left.Group, right.Group)
+	})
 	return views
 }
 

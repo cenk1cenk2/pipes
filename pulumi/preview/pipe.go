@@ -6,6 +6,7 @@ import (
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/slack"
 	"gitlab.kilic.dev/devops/pipes/pulumi/plugins"
 )
 
@@ -20,6 +21,7 @@ type (
 		MergeRequestReport gitlab.MergeRequestReportConfig
 		ReportMetadata     terraform.Metadata
 		ReportLog          terraform.LogConfig
+		SlackReport        slack.Config
 	}
 
 	Ctx struct {
