@@ -1,168 +1,344 @@
-package terraform
+package terraform_test
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	. "github.com/cenk1cenk2/plumber/v7"
 	"github.com/cenk1cenk2/plumber/v7/tests"
-	"github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/stretchr/testify/mock"
+	clientgitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
+	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
 	"gitlab.kilic.dev/devops/pipes/internal/slack"
+	mockslack "gitlab.kilic.dev/devops/pipes/internal/test/mocks/slack"
+	mockterraform "gitlab.kilic.dev/devops/pipes/internal/test/mocks/terraform"
+	"gitlab.kilic.dev/devops/pipes/tests/fixtures"
 )
 
+// records what Slack is told through the generated mock.
 type slackMessages struct {
-	texts []string
+	*mockslack.MockAdapter
+
+	messages []slack.Message
+	// what Slack tells of the message it posted, which is empty for a webhook.
+	thread string
+	err    error
 }
 
-func (f *slackMessages) Post(_ context.Context, text string) error {
-	f.texts = append(f.texts, text)
+func newSlackMessages(thread string) *slackMessages {
+	f := &slackMessages{MockAdapter: mockslack.NewMockAdapter(GinkgoT()), thread: thread}
 
-	return nil
+	f.EXPECT().
+		Send(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, message slack.Message) (string, error) {
+			f.messages = append(f.messages, message)
+
+			return f.thread, f.err
+		}).
+		Maybe()
+
+	return f
 }
 
+// a destination that accepts every message and records what it is told through the
+// generated mock.
 type recordedMessages struct {
-	messages []Message
+	*mockterraform.MockDestination
+
+	messages []terraform.Message
 }
 
-func (f *recordedMessages) Accepts(*Source, MessageKind) bool {
-	return true
+func newRecordedMessages() *recordedMessages {
+	f := &recordedMessages{MockDestination: mockterraform.NewMockDestination(GinkgoT())}
+
+	f.EXPECT().Accepts(mock.Anything).Return(true).Maybe()
+	f.EXPECT().
+		Send(mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, _ *Task, message terraform.Message) error {
+			f.messages = append(f.messages, message)
+
+			return nil
+		}).
+		Maybe()
+
+	return f
 }
 
-func (f *recordedMessages) Send(_ context.Context, _ *Task, _ *Source, message Message) error {
-	f.messages = append(f.messages, message)
-
-	return nil
-}
-
-var _ = ginkgo.Describe("Report destinations", func() {
+var _ = Describe("Report destinations", func() {
 	var (
-		posted *slackMessages
-		notes  *deployNotes
-		reads  int
+		posted        *slackMessages
+		client        *deployReports
+		reads         int
+		gitLabClients int
+		slackClients  int
 	)
 
 	merge := gitlab.MergeRequestReportConfig{Enabled: true, ProjectId: "group/project", MergeRequestIid: 3}
-	webhook := slack.Config{Enabled: true, WebhookUrl: "https://hooks.slack.test/services/secret"}
+	branch := gitlab.MergeRequestReportConfig{Branch: "main", DefaultBranch: "main", ProjectId: "group/project", Token: "fixture"}
+	bot := slack.Config{Enabled: true, Token: "xoxb-1", Channel: "C1", PipelineSource: "push", RefProtected: true}
+	webhook := slack.Config{Enabled: true, WebhookUrl: "https://hooks.slack.test/services/secret", PipelineSource: "push", RefProtected: true}
 
-	ginkgo.BeforeEach(func() {
-		posted = &slackMessages{}
-		notes = &deployNotes{bodies: map[int64]string{}}
-		reads = 0
+	BeforeEach(func() {
+		posted = newSlackMessages("")
+		client = newDeployReports(&clientgitlab.BasicMergeRequest{IID: 3, State: "merged", TargetBranch: "main"})
+		reads, gitLabClients, slackClients = 0, 0, 0
 	})
 
-	source := func(merge gitlab.MergeRequestReportConfig, config slack.Config, extra ...Destination) *Source {
-		return &Source{
-			Read: func(_ context.Context, _ *Task) (Report, error) {
+	source := func(merge gitlab.MergeRequestReportConfig, config slack.Config) terraform.Source {
+		return terraform.Source{
+			Read: func(_ context.Context, _ *Task) (terraform.Report, error) {
 				reads++
 
-				return Report{
-					Title: "Pulumi preview report",
-					Actions: []Action{
-						{Action: "create", Resources: []Resource{
+				return terraform.Report{
+					Title:    "Pulumi preview report",
+					Metadata: terraform.Metadata{PlanTime: "2026-05-31T14:00:00+02:00"},
+					Actions: []terraform.Action{
+						{Action: "create", Resources: []terraform.Resource{
 							{Name: "team/<!channel> (kilic:gitlab:Project/project-7)", Id: "urn:component", Component: true},
-							{Name: "gitlab:index/projectHook:ProjectHook/hook", Id: "urn:hook", Changes: []Change{{Name: "token", Action: ChangeCreate, After: "[secret]"}}},
+							{
+								Name:    "gitlab:index/projectHook:ProjectHook/hook",
+								Id:      "urn:hook",
+								Changes: []terraform.Change{{Name: "token", Action: terraform.ChangeCreate, After: "[secret]"}},
+							},
 						}},
-						{Action: "delete", Resources: []Resource{{Name: "gitlab:index/project:Project/legacy", Id: "urn:legacy"}}},
+						{Action: "delete", Resources: []terraform.Resource{{Name: "gitlab:index/project:Project/legacy", Id: "urn:legacy"}}},
 					},
 				}, nil
 			},
-			MergeRequest:   merge,
-			Notes:          func(_ gitlab.MergeRequestReportConfig) (gitlab.NotesAdapter, error) { return notes, nil },
-			Discriminators: func() []string { return []string{"production"} },
-			Metadata: Metadata{
-				Target:  "production",
-				JobName: "preview",
-				JobUrl:  "https://gitlab.test/-/jobs/1?a=1&b=2",
+			MergeRequest: merge,
+			Slack:        config,
+			GitLabAdapter: func(_ gitlab.MergeRequestReportConfig) (gitlab.ReportAdapter, error) {
+				gitLabClients++
+
+				return client, nil
 			},
-			Destinations: append([]Destination{
-				GitLabDestination{},
-				SlackDestination{Config: config, Posters: func(_ slack.Config) (slack.Poster, error) { return posted, nil }},
-			}, extra...),
+			SlackAdapter: func(_ slack.Config) (slack.Adapter, error) {
+				slackClients++
+
+				return posted, nil
+			},
+			Discriminators: func() []string { return []string{"production"} },
+			Metadata: terraform.Metadata{
+				CommitSha:  "abc",
+				Target:     "production",
+				PipelineId: "42",
+				JobName:    "preview",
+				JobUrl:     "https://gitlab.test/-/jobs/1?a=1&b=2",
+			},
 		}
 	}
 
-	// Both tasks run in a pipeline, but only one should send the plan.
-	report := func(src *Source) error {
-		tl := NewTaskList(tests.NewPlumber().Plumber)
-		if err := MergeRequestReportTask(tl, src).Run(context.Background()); err != nil {
-			return err
-		}
+	report := func(src terraform.Source, destinations ...terraform.Destination) error {
+		reporting := terraform.NewReporting(src, destinations...)
 
-		return DeployReportTask(tl, src).Run(context.Background())
+		return terraform.ReportTask(NewTaskList(tests.NewPlumber().Plumber), &reporting).Run(context.Background())
 	}
 
-	ginkgo.It("posts the counts to Slack alone, without a resource, a value or the webhook", func() {
-		Expect(report(source(gitlab.MergeRequestReportConfig{}, webhook))).To(Succeed())
+	DescribeTable(
+		"posts the counts to Slack alone, without a resource, a value or a credential",
+		func(config slack.Config) {
+			Expect(report(source(branch, config))).To(Succeed())
 
-		Expect(posted.texts).To(Equal([]string{
-			"*Pulumi preview report for `production`*\n" +
-				"Resources: create: 1, delete: 1\nComponents: create: 1\n" +
-				"<https://gitlab.test/-/jobs/1?a=1&amp;b=2|Open the job>",
-		}))
-		Expect(notes.bodies).To(BeEmpty())
-	})
+			Expect(posted.messages).To(Equal([]slack.Message{{
+				Title:       "Pulumi preview report for production on the default branch",
+				Resources:   "create: 1, delete: 1",
+				Components:  "create: 1",
+				Note:        "Planned at 20260531 12:00:00 UTC.",
+				LinkLabel:   "Open the job",
+				LinkURL:     "https://gitlab.test/-/jobs/1?a=1&b=2",
+				Destructive: true,
+			}}))
+			Expect(client.bodies).To(BeEmpty())
+			Expect(client.listings).To(BeZero())
+		},
+		Entry("through a webhook", webhook),
+		Entry("through a bot", bot),
+	)
 
-	ginkgo.It("reports imports even when the widget counts no creates, updates or deletes", func() {
-		src := source(gitlab.MergeRequestReportConfig{}, webhook)
-		src.Read = func(_ context.Context, _ *Task) (Report, error) {
-			return Report{Actions: []Action{{Action: "import", Resources: []Resource{{Name: "private"}}}}}, nil
-		}
+	DescribeTable(
+		"tells Slack what the plan amounts to",
+		func(action terraform.Action, expected slack.Message) {
+			src := source(branch, bot)
+			src.Metadata = terraform.Metadata{CommitSha: "abc"}
+			src.Read = func(_ context.Context, _ *Task) (terraform.Report, error) {
+				return terraform.Report{
+					Metadata: terraform.Metadata{PlanTime: "2026-05-31T12:00:00Z"},
+					Actions:  []terraform.Action{action},
+				}, nil
+			}
+			expected.Title = "Plan report on the default branch"
+			expected.Note += "Planned at 20260531 12:00:00 UTC."
+
+			Expect(report(src)).To(Succeed())
+			Expect(posted.messages).To(Equal([]slack.Message{expected}))
+		},
+		Entry("no changes", terraform.Action{}, slack.Message{Note: "No changes. "}),
+		Entry("outputs alone", terraform.Action{Action: "update", Outputs: []terraform.Output{{Name: "private"}}}, slack.Message{Note: "Only outputs changed. "}),
+		Entry("an import", terraform.Action{Action: "import", Resources: []terraform.Resource{{Name: "private"}}}, slack.Message{Resources: "import: 1"}),
+		Entry(
+			"a replacement",
+			terraform.Action{Action: "replace", Resources: []terraform.Resource{{Name: "private"}}},
+			slack.Message{Resources: "replace: 1", Destructive: true},
+		),
+		Entry("a delete that keeps the resource", terraform.Action{Action: "delete", Resources: []terraform.Resource{{Retained: true}}}, slack.Message{Resources: "delete: 1"}),
+		Entry("a component deleted alone", terraform.Action{Action: "delete", Resources: []terraform.Resource{{Component: true}}}, slack.Message{Components: "delete: 1"}),
+	)
+
+	It("links the pipeline once the job has no URL", func() {
+		src := source(branch, bot)
+		src.Metadata.JobUrl = ""
+		src.Metadata.PipelineUrl = "https://gitlab.test/-/pipelines/42"
 
 		Expect(report(src)).To(Succeed())
-		Expect(posted.texts).To(ConsistOf(ContainSubstring("Resources: import: 1")))
+		Expect(posted.messages).To(ConsistOf(And(
+			HaveField("LinkLabel", "Open the pipeline"),
+			HaveField("LinkURL", "https://gitlab.test/-/pipelines/42"),
+		)))
 	})
 
-	ginkgo.DescribeTable(
-		"posts the full merge request note regardless of Slack configuration",
-		func(config slack.Config, posts int) {
+	DescribeTable(
+		"keeps merge request previews in GitLab only",
+		func(config slack.Config) {
+			extra := newRecordedMessages()
+
+			Expect(report(source(merge, config), extra)).To(Succeed())
+
+			Expect(reads).To(Equal(1))
+			Expect(gitLabClients).To(Equal(1))
+			Expect(client.commits).To(BeEmpty())
+			Expect(client.bodies).To(HaveLen(1))
+			Expect(client.bodies[3]).To(ContainSubstring("[secret]"))
+			Expect(client.bodies[3]).To(ContainSubstring("[1 component]"))
+			Expect(client.bodies[3]).NotTo(ContainSubstring("Deploy results"))
+			Expect(client.bodies[3]).To(HaveSuffix("<!-- gitlab-pipes:mr-report:preview:production -->"))
+			Expect(slackClients).To(BeZero())
+			Expect(extra.messages).To(ConsistOf(HaveField("Kind", terraform.PlanMessage)))
+		},
+		Entry("without Slack", slack.Config{}),
+		Entry("with a webhook", webhook),
+		Entry("with a bot token and channel", bot),
+	)
+
+	DescribeTable(
+		"reaches for neither the plan nor a client when no destination accepts the plan",
+		func(change func(*gitlab.MergeRequestReportConfig, *slack.Config)) {
+			merge, config := branch, bot
+			change(&merge, &config)
+
 			Expect(report(source(merge, config))).To(Succeed())
 
-			Expect(notes.bodies).To(HaveKey(int64(3)))
-			Expect(notes.bodies[3]).To(ContainSubstring("[secret]"))
-			Expect(notes.bodies[3]).To(ContainSubstring("[1 component]"))
-			Expect(posted.texts).To(HaveLen(posts))
+			Expect(reads).To(BeZero())
+			Expect(gitLabClients).To(BeZero())
+			Expect(slackClients).To(BeZero())
 		},
-		ginkgo.Entry("GitLab alone", slack.Config{}, 0),
-		ginkgo.Entry("GitLab and Slack", webhook, 1),
+		Entry("Slack turned off", func(_ *gitlab.MergeRequestReportConfig, config *slack.Config) { config.Enabled = false }),
+		Entry("an app token without its channel", func(_ *gitlab.MergeRequestReportConfig, config *slack.Config) { config.Channel = "" }),
+		Entry("unprotected branch", func(_ *gitlab.MergeRequestReportConfig, config *slack.Config) { config.RefProtected = false }),
+		Entry("scheduled pipeline", func(_ *gitlab.MergeRequestReportConfig, config *slack.Config) { config.PipelineSource = "schedule" }),
+		Entry("merge request pipeline without notes", func(merge *gitlab.MergeRequestReportConfig, _ *slack.Config) { merge.MergeRequestIid = 3 }),
+		Entry("tag", func(merge *gitlab.MergeRequestReportConfig, _ *slack.Config) { merge.Branch = "" }),
+		Entry("another branch", func(merge *gitlab.MergeRequestReportConfig, _ *slack.Config) { merge.Branch = "feature" }),
+		Entry("missing GitLab credentials", func(merge *gitlab.MergeRequestReportConfig, _ *slack.Config) { merge.Token = "" }),
 	)
 
-	ginkgo.DescribeTable(
-		"skips the task when no destination accepts the plan",
-		func(config slack.Config) {
-			task := MergeRequestReportTask(NewTaskList(tests.NewPlumber().Plumber), source(gitlab.MergeRequestReportConfig{}, config))
+	DescribeTable(
+		"tells nobody about a commit that no merge request was merged with",
+		func(change func()) {
+			change()
+			extra := newRecordedMessages()
+			src := source(branch, bot)
+			src.MergeRequest.Enabled = true
+			src.MergeRequest.DeployJob = "deploy"
 
-			Expect(task.IsDisabled()).To(BeTrue())
+			Expect(report(src, extra)).To(Succeed())
+
+			Expect(client.commits).To(Equal([]string{"abc"}))
+			Expect(client.listings).To(BeZero())
+			Expect(client.bodies).To(BeEmpty())
+			Expect(slackClients).To(BeZero())
+			Expect(extra.messages).To(ConsistOf(HaveField("Kind", terraform.DeployPlanMessage)))
 		},
-		ginkgo.Entry("Slack turned off", slack.Config{WebhookUrl: webhook.WebhookUrl}),
-		ginkgo.Entry("no webhook to post with", slack.Config{Enabled: true}),
-		ginkgo.Entry("an app token without its channel", slack.Config{Enabled: true, Token: "xoxb-1"}),
+		Entry("direct push", func() { client.merged = nil }),
+		Entry("another merge target", func() { client.merged[0].TargetBranch = "release" }),
+		Entry("open merge request", func() { client.merged[0].State = "opened" }),
 	)
 
-	ginkgo.It("reads the merge request plan once and sends it to each destination once", func() {
-		extra := &recordedMessages{}
+	It("needs no client for a destination that does not report on merge requests", func() {
+		extra := newRecordedMessages()
 
-		Expect(report(source(merge, webhook, extra))).To(Succeed())
+		Expect(report(source(branch, slack.Config{}), extra)).To(Succeed())
 
-		Expect(reads).To(Equal(1))
-		Expect(notes.bodies).To(HaveLen(1))
-		Expect(posted.texts).To(HaveLen(1))
-		Expect(extra.messages).To(HaveLen(1))
-		Expect(extra.messages[0].Kind).To(Equal(PlanMessage))
-		Expect(extra.messages[0].Report.Actions).To(HaveLen(2))
+		Expect(gitLabClients).To(BeZero())
+		Expect(extra.messages).To(ConsistOf(HaveField("Kind", terraform.DeployPlanMessage)))
 	})
 
-	ginkgo.It("sends the default branch plan as a deploy plan without GitLab", func() {
-		extra := &recordedMessages{}
-		branch := gitlab.MergeRequestReportConfig{Branch: "main", DefaultBranch: "main"}
+	It("posts one Slack summary alongside the plan on every merged merge request", func() {
+		extra := newRecordedMessages()
+		src := source(branch, bot)
+		src.MergeRequest.Enabled = true
+		client.merged = append(client.merged, &clientgitlab.BasicMergeRequest{IID: 5, State: "merged", TargetBranch: "main"})
 
-		Expect(report(source(branch, webhook, extra))).To(Succeed())
+		Expect(report(src, extra)).To(Succeed())
 
 		Expect(reads).To(Equal(1))
-		Expect(notes.bodies).To(BeEmpty())
-		Expect(posted.texts).To(ConsistOf(HavePrefix("*Pulumi preview report for `production` on the default branch*\n")))
+		Expect(gitLabClients).To(Equal(1))
+		Expect(slackClients).To(Equal(1))
+		Expect(client.commits).To(Equal([]string{"abc"}))
+		Expect(client.bodies).To(HaveLen(2))
+		Expect(posted.messages).To(HaveLen(1))
 		Expect(extra.messages).To(HaveLen(1))
-		Expect(extra.messages[0].Kind).To(Equal(DeployPlanMessage))
+	})
+
+	It("leaves the plan in GitLab before it fails on a Slack configuration that is not usable", func() {
+		src := source(branch, bot)
+		src.MergeRequest.Enabled = true
+		src.SlackAdapter = func(_ slack.Config) (slack.Adapter, error) { return nil, fmt.Errorf("no channel") }
+
+		Expect(report(src)).To(MatchError(ContainSubstring("no channel")))
+		Expect(client.bodies).To(HaveLen(1))
+	})
+
+	DescribeTable(
+		"fails the plan and stops at the destination that fails",
+		func(change func(*terraform.Source)) {
+			extra := newRecordedMessages()
+			src := source(branch, bot)
+			change(&src)
+
+			Expect(report(src, extra)).To(MatchError(ContainSubstring("is down")))
+			Expect(extra.messages).To(BeEmpty())
+		},
+		Entry("the client", func(src *terraform.Source) {
+			src.GitLabAdapter = func(_ gitlab.MergeRequestReportConfig) (gitlab.ReportAdapter, error) {
+				return nil, fmt.Errorf("gitlab is down")
+			}
+		}),
+		Entry("the lookup", func(_ *terraform.Source) { client.err = fmt.Errorf("gitlab is down") }),
+		Entry("the post", func(_ *terraform.Source) { posted.err = fmt.Errorf("slack is down") }),
+	)
+
+	It("tells the other destinations of an apply but not Slack when the plan left nothing to reply under", func() {
+		extra := newRecordedMessages()
+		reporting := terraform.NewReporting(source(branch, bot), extra)
+		var ended time.Time
+
+		Expect(reporting.Apply(context.Background(), fixtures.Task("apply"), func(_ context.Context) error {
+			ended = time.Now()
+
+			return fmt.Errorf("apply failed")
+		})).To(MatchError("apply failed"))
+
+		Expect(gitLabClients).To(BeZero())
+		Expect(slackClients).To(BeZero())
+		Expect(extra.messages).To(ConsistOf(And(
+			HaveField("Kind", terraform.ApplyMessage),
+			HaveField("Failed", true),
+			HaveField("Finished", BeTemporally(">=", ended)),
+		)))
 	})
 })

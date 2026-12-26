@@ -9,58 +9,49 @@ import (
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/markdown"
+	"gitlab.kilic.dev/devops/pipes/internal/slack"
 )
 
 // Everything a plan report needs that differs between the tools. Read reaches for the
-// plan -- a command for one pipe, a file for the other -- so the tasks below keep one
-// shape. The tasks take the pipe's own instance, which is only filled once its flags
-// have been parsed.
+// plan -- a command for one pipe, a file for the other -- so the task below keeps one
+// shape.
 type Source struct {
 	Read          func(ctx context.Context, t *Task) (Report, error)
 	Summary       func(Report) Summary
 	SummaryOutput string
-	Cwd           string
-	MergeRequest  gitlab.MergeRequestReportConfig
-	Notes         gitlab.NotesFactory
-	// looks up the merge requests merged into the commit a deploy reports back to.
-	MergeRequests gitlab.MergeRequestsFactory
+	// the saved plan, next to which a plan leaves what its apply replies under.
+	PlanOutput   string
+	Cwd          string
+	MergeRequest gitlab.MergeRequestReportConfig
+	Slack        slack.Config
+	// called at most once per report, and only once something is about to be sent.
+	GitLabAdapter func(config gitlab.MergeRequestReportConfig) (gitlab.ReportAdapter, error)
+	SlackAdapter  func(config slack.Config) (slack.Adapter, error)
 	// names what this job reports on, so concurrent report jobs on one merge
 	// request do not overwrite each other's note.
 	Discriminators func() []string
 	Metadata       Metadata
-	// the deploy report on an apply never reads the plan, so it takes them from here.
+	// the deploy report on an apply may not read the plan, so it takes them from here.
 	Labels Labels
 	Log    LogConfig
-	// where the plan is told, each of which is handed the same report.
-	Destinations []Destination
-
-	// held between the tasks below, since reaching for the plan runs a command for one
-	// of the pipes and they run in sequence anyway.
-	cache *Report
 }
 
-func (s *Source) read(ctx context.Context, t *Task) (Report, error) {
-	if s.cache != nil {
-		return *s.cache, nil
+// The kind of plan the pipeline tells, which only depends on where it runs.
+func (s *Source) kind() MessageKind {
+	config := s.MergeRequest
+	if config.MergeRequestIid == 0 && config.Branch != "" && config.Branch == config.DefaultBranch {
+		return DeployPlanMessage
 	}
 
-	report, err := s.Read(ctx, t)
-	if err != nil {
-		return Report{}, err
-	}
-
-	s.cache = &report
-
-	return report, nil
+	return PlanMessage
 }
 
-// LogTask writes the report into the job log, which is what a pipeline is read with
-// long before anyone opens the merge request the note goes on.
-func LogTask(tl *TaskList, src *Source) *Task {
+// ReportTask reads the plan once and tells it to every destination that accepts it.
+func ReportTask(tl *TaskList, r *Reporting) *Task {
 	return tl.CreateTask("report").
 		ShouldDisable(func(t *Task) bool {
-			if !src.Log.Enabled {
-				t.Log.Debug("Skipping the plan report in the job log because it is disabled.")
+			if !r.accepts(r.kind()) {
+				t.Log.Debug("Skipping the plan report, since there is nowhere to report it to.")
 
 				return true
 			}
@@ -68,69 +59,52 @@ func LogTask(tl *TaskList, src *Source) *Task {
 			return false
 		}).
 		Set(func(ctx context.Context, t *Task) error {
-			report, err := src.read(ctx, t)
-			if err != nil {
-				return err
-			}
-
-			body, err := RenderReport(report, DiffPlan)
-			if err != nil {
-				return err
-			}
-
-			t.Log.Info("Generating the plan report.")
-
-			return markdown.Log(t.Log, body)
+			return r.sendPlan(ctx, t, r.kind())
 		})
 }
 
-func SummaryTask(tl *TaskList, src *Source) *Task {
-	return tl.CreateTask("summary").
-		ShouldDisable(func(t *Task) bool {
-			if src.SummaryOutput == "" {
-				t.Log.Debug("Skipping plan summary because no summary output file is configured.")
-
-				return true
-			}
-
-			return false
-		}).
-		Set(func(ctx context.Context, t *Task) error {
-			report, err := src.read(ctx, t)
-			if err != nil {
-				return err
-			}
-
-			output := src.SummaryOutput
-			if !filepath.IsAbs(output) {
-				output = filepath.Join(src.Cwd, output)
-			}
-
-			if err := os.WriteFile(output, []byte(RenderSummary(src.Summary(report))), 0o644); err != nil {
-				return fmt.Errorf("write plan summary %s: %w", output, err)
-			}
-
-			t.Log.Info(fmt.Sprintf("Wrote plan summary: %s", output))
-
-			return nil
-		})
+// logDestination writes the report into the job log, which is what a pipeline is read
+// with long before anyone opens the merge request the note goes on.
+type logDestination struct {
+	src *Source
 }
 
-func MergeRequestReportTask(tl *TaskList, src *Source) *Task {
-	return tl.CreateTask("merge-request-report").
-		ShouldDisable(func(t *Task) bool {
-			// the default branch tells its plan with the deploy report instead.
-			if src.kind() != PlanMessage || !src.accepts(PlanMessage) {
-				if src.MergeRequest.Enabled && src.MergeRequest.MergeRequestIid == 0 {
-					t.Log.Debug("Skipping GitLab merge request report because this is not a merge request pipeline.")
-				}
+func (d logDestination) Accepts(kind MessageKind) bool {
+	return kind != ApplyMessage && d.src.Log.Enabled
+}
 
-				return true
-			}
+func (d logDestination) Send(_ context.Context, t *Task, message Message) error {
+	body, err := RenderReport(*message.Report, DiffPlan)
+	if err != nil {
+		return err
+	}
 
-			return false
-		}).
-		Set(func(ctx context.Context, t *Task) error {
-			return src.send(ctx, t, PlanMessage)
-		})
+	t.Log.Info("Generating the plan report.")
+
+	return markdown.Log(t.Log, body)
+}
+
+// summaryDestination writes the counts of the plan into the file GitLab reads as the
+// Terraform report of the job.
+type summaryDestination struct {
+	src *Source
+}
+
+func (d summaryDestination) Accepts(kind MessageKind) bool {
+	return kind != ApplyMessage && d.src.SummaryOutput != ""
+}
+
+func (d summaryDestination) Send(_ context.Context, t *Task, message Message) error {
+	output := d.src.SummaryOutput
+	if !filepath.IsAbs(output) {
+		output = filepath.Join(d.src.Cwd, output)
+	}
+
+	if err := os.WriteFile(output, []byte(RenderSummary(d.src.Summary(*message.Report))), 0o644); err != nil {
+		return fmt.Errorf("write plan summary %s: %w", output, err)
+	}
+
+	t.Log.Info(fmt.Sprintf("Wrote plan summary: %s", output))
+
+	return nil
 }

@@ -10,10 +10,10 @@ import (
 )
 
 var _ = Describe("Slack webhook", func() {
-	Describe("Post", func() {
+	Describe("Send", func() {
 		var (
 			server  *ghttp.Server
-			subject Poster
+			subject Adapter
 		)
 
 		BeforeEach(func() {
@@ -25,34 +25,51 @@ var _ = Describe("Slack webhook", func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		It("posts the text as JSON", func() {
+		It("posts the same message without a channel", func() {
 			server.AppendHandlers(ghttp.CombineHandlers(
 				ghttp.VerifyRequest(http.MethodPost, "/services/secret"),
-				ghttp.VerifyJSONRepresenting(map[string]string{"text": "a <b>"}),
+				ghttp.VerifyJSONRepresenting(rendered),
 				ghttp.RespondWith(http.StatusOK, "ok"),
 			))
 
-			Expect(subject.Post(context.Background(), "a <b>")).To(Succeed())
+			ts, err := subject.Send(context.Background(), sent)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ts).To(BeEmpty())
 			Expect(server.ReceivedRequests()).To(HaveLen(1))
+		})
+
+		It("sends no reply", func() {
+			reply := sent
+			reply.ThreadTS = "1503435956.000247"
+
+			_, err := subject.Send(context.Background(), reply)
+
+			Expect(err).To(MatchError("a Slack webhook can not reply to a message"))
+			Expect(server.ReceivedRequests()).To(BeEmpty())
 		})
 
 		It("omits the webhook URL from HTTP errors", func() {
 			server.AppendHandlers(ghttp.RespondWith(http.StatusForbidden, "invalid_token for /services/secret"))
 
-			Expect(subject.Post(context.Background(), "text")).To(MatchError("Slack answered with status 403"))
+			_, err := subject.Send(context.Background(), sent)
+
+			Expect(err).To(MatchError("Slack answered with status 403"))
 		})
 
 		It("omits the webhook URL from connection errors", func() {
 			server.Close()
 
-			Expect(subject.Post(context.Background(), "text")).To(MatchError("the connection to Slack failed"))
+			_, err := subject.Send(context.Background(), sent)
+
+			Expect(err).To(MatchError("the connection to Slack failed"))
 		})
 	})
 
 	DescribeTable(
 		"rejects webhook URLs without HTTPS",
 		func(url string) {
-			_, err := NewPoster(Config{WebhookUrl: url})
+			_, err := NewAdapter(Config{WebhookUrl: url})
 
 			Expect(err).To(MatchError("the Slack webhook URL is not an https URL"))
 			Expect(err.Error()).NotTo(ContainSubstring("secret"))
@@ -79,30 +96,14 @@ var _ = Describe("Slack configuration", func() {
 	)
 
 	DescribeTable(
-		"selects the poster",
-		func(config Config, expected Poster) {
-			poster, err := NewPoster(config)
+		"selects the adapter",
+		func(config Config, expected Adapter) {
+			adapter, err := NewAdapter(config)
 
 			Expect(err).NotTo(HaveOccurred())
-			Expect(poster).To(BeAssignableToTypeOf(expected))
+			Expect(adapter).To(BeAssignableToTypeOf(expected))
 		},
 		Entry("prefers the app", Config{Token: "xoxb-1", Channel: "C1", WebhookUrl: webhookUrl}, &app{}),
 		Entry("falls back to the webhook without a channel", Config{Token: "xoxb-1", WebhookUrl: webhookUrl}, &webhook{}),
-	)
-})
-
-var _ = Describe("Slack formatting", func() {
-	It("escapes mentions and ampersands", func() {
-		Expect(Escape("<!channel> & <@U1>")).To(Equal("&lt;!channel&gt; &amp; &lt;@U1&gt;"))
-	})
-
-	DescribeTable(
-		"links only safe HTTP URLs",
-		func(target string, label string, expected string) {
-			Expect(Link(target, label)).To(Equal(expected))
-		},
-		Entry("escaped URL and label", "https://gitlab.test/-/jobs/1?a=1&b=2", "Open|<job>", "<https://gitlab.test/-/jobs/1?a=1&amp;b=2|Open¦&lt;job&gt;>"),
-		Entry("unsafe scheme", "javascript:alert(1)", "Open", "Open"),
-		Entry("markup in the URL", "https://gitlab.test/a|b", "Open", "Open"),
 	)
 })

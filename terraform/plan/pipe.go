@@ -6,6 +6,7 @@ import (
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/slack"
 )
 
 type (
@@ -24,12 +25,13 @@ type (
 		Plan
 		Summary
 		MergeRequestReport gitlab.MergeRequestReportConfig
+		SlackReport        slack.Config
 		ReportMetadata     terraform.Metadata
 		ReportLog          terraform.LogConfig
 	}
 
 	Ctx struct {
-		Report terraform.Source
+		Report terraform.Reporting
 	}
 )
 
@@ -42,6 +44,7 @@ func New(p *Plumber) *TaskList {
 	return TL.New(p).
 		SetRuntimeDepth(3).
 		ShouldRunBefore(func(_ context.Context, tl *TaskList) error {
+			mergeRequest := P.MergeRequestReport.MergeRequestIid
 			if !P.MergeRequestReport.Enabled {
 				P.MergeRequestReport.MergeRequestIid = 0
 			}
@@ -50,17 +53,16 @@ func New(p *Plumber) *TaskList {
 				return err
 			}
 
-			C.Report = ReportSource(*P)
+			// the validation is told of no merge request while its report is off, but the pipeline still is of one.
+			P.MergeRequestReport.MergeRequestIid = mergeRequest
+			C.Report = terraform.NewReporting(ReportSource(*P))
 
 			return nil
 		}).
 		Set(func(tl *TaskList) Job {
 			return JobSequence(
 				plan(tl).Job(),
-				terraform.LogTask(tl, &C.Report).Job(),
-				terraform.SummaryTask(tl, &C.Report).Job(),
-				terraform.MergeRequestReportTask(tl, &C.Report).Job(),
-				terraform.DeployReportTask(tl, &C.Report).Job(),
+				terraform.ReportTask(tl, &C.Report).Job(),
 				cleanup(tl).Job(),
 			)
 		})

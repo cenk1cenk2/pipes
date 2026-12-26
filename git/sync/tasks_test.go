@@ -13,165 +13,15 @@ import (
 	"github.com/cenk1cenk2/plumber/v7/tests"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/stretchr/testify/mock"
 	"github.com/urfave/cli/v3"
 	clientgitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"gitlab.kilic.dev/devops/pipes/internal/git"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	mockgitlab "gitlab.kilic.dev/devops/pipes/internal/test/mocks/gitlab"
 )
-
-type fakeNotes struct {
-	bodies map[int64]string
-}
-
-var _ gitlab.NotesAdapter = (*fakeNotes)(nil)
-
-func (f *fakeNotes) ListMergeRequestNotes(
-	_ any,
-	_ int64,
-	_ *clientgitlab.ListMergeRequestNotesOptions,
-	_ ...clientgitlab.RequestOptionFunc,
-) ([]*clientgitlab.Note, *clientgitlab.Response, error) {
-	return nil, nil, nil
-}
-
-func (f *fakeNotes) CreateMergeRequestNote(
-	_ any,
-	mergeRequest int64,
-	opt *clientgitlab.CreateMergeRequestNoteOptions,
-	_ ...clientgitlab.RequestOptionFunc,
-) (*clientgitlab.Note, *clientgitlab.Response, error) {
-	f.bodies[mergeRequest] = *opt.Body
-
-	return &clientgitlab.Note{ID: mergeRequest}, nil, nil
-}
-
-func (f *fakeNotes) UpdateMergeRequestNote(
-	_ any,
-	_ int64,
-	_ int64,
-	_ *clientgitlab.UpdateMergeRequestNoteOptions,
-	_ ...clientgitlab.RequestOptionFunc,
-) (*clientgitlab.Note, *clientgitlab.Response, error) {
-	Fail("no note is listed, so none can be updated")
-
-	return nil, nil, nil
-}
-
-// keeps the merge requests GitLab would hold, so a run that finds one open updates it
-// and a create racing another run can be answered the way GitLab answers it.
-type fakeMergeRequests struct {
-	open     []*clientgitlab.BasicMergeRequest
-	listed   []*clientgitlab.ListProjectMergeRequestsOptions
-	created  []*clientgitlab.CreateMergeRequestOptions
-	updated  []*clientgitlab.UpdateMergeRequestOptions
-	comments map[int64]string
-	closed   []int64
-	users    map[string]int64
-	conflict bool
-	// how many creates GitLab answers with a source branch it does not know yet.
-	missing int
-	merged  []*clientgitlab.BasicMergeRequest
-	commits []string
-}
-
-var _ gitlab.MergeRequestsAdapter = (*fakeMergeRequests)(nil)
-
-func (f *fakeMergeRequests) ListPipelineJobs(
-	_ any,
-	_ int64,
-	_ *clientgitlab.ListJobsOptions,
-	_ ...clientgitlab.RequestOptionFunc,
-) ([]*clientgitlab.Job, *clientgitlab.Response, error) {
-	Fail("a sync never lists the jobs of a pipeline")
-
-	return nil, nil, nil
-}
-
-func (f *fakeMergeRequests) ListMergeRequestsByCommit(
-	_ any,
-	sha string,
-	_ ...clientgitlab.RequestOptionFunc,
-) ([]*clientgitlab.BasicMergeRequest, *clientgitlab.Response, error) {
-	f.commits = append(f.commits, sha)
-
-	return f.merged, &clientgitlab.Response{}, nil
-}
-
-func (f *fakeMergeRequests) ListUsers(
-	opt *clientgitlab.ListUsersOptions,
-	_ ...clientgitlab.RequestOptionFunc,
-) ([]*clientgitlab.User, *clientgitlab.Response, error) {
-	id, ok := f.users[*opt.Username]
-	if !ok {
-		return []*clientgitlab.User{}, &clientgitlab.Response{}, nil
-	}
-
-	return []*clientgitlab.User{{ID: id, Username: *opt.Username}}, &clientgitlab.Response{}, nil
-}
-
-func (f *fakeMergeRequests) ListProjectMergeRequests(
-	_ any,
-	opt *clientgitlab.ListProjectMergeRequestsOptions,
-	_ ...clientgitlab.RequestOptionFunc,
-) ([]*clientgitlab.BasicMergeRequest, *clientgitlab.Response, error) {
-	f.listed = append(f.listed, opt)
-
-	return f.open, &clientgitlab.Response{}, nil
-}
-
-func (f *fakeMergeRequests) CreateMergeRequest(
-	_ any,
-	opt *clientgitlab.CreateMergeRequestOptions,
-	_ ...clientgitlab.RequestOptionFunc,
-) (*clientgitlab.MergeRequest, *clientgitlab.Response, error) {
-	f.created = append(f.created, opt)
-
-	if f.missing > 0 {
-		f.missing--
-
-		return nil, nil, &clientgitlab.ErrorResponse{StatusCode: http.StatusBadRequest, Message: "{message: {source_branch: [does not exist]}}"}
-	}
-
-	if f.conflict {
-		f.conflict = false
-		f.open = append(f.open, &clientgitlab.BasicMergeRequest{IID: 42, State: "opened"})
-
-		return nil, nil, &clientgitlab.ErrorResponse{StatusCode: http.StatusConflict, Message: "Another open merge request already exists for this source branch"}
-	}
-
-	f.open = append(f.open, &clientgitlab.BasicMergeRequest{IID: 1, State: "opened"})
-
-	return &clientgitlab.MergeRequest{BasicMergeRequest: clientgitlab.BasicMergeRequest{IID: 1, WebURL: "https://gitlab.test/-/merge_requests/1"}}, nil, nil
-}
-
-func (f *fakeMergeRequests) UpdateMergeRequest(
-	_ any,
-	mergeRequest int64,
-	opt *clientgitlab.UpdateMergeRequestOptions,
-	_ ...clientgitlab.RequestOptionFunc,
-) (*clientgitlab.MergeRequest, *clientgitlab.Response, error) {
-	f.updated = append(f.updated, opt)
-
-	if opt.StateEvent != nil && *opt.StateEvent == "close" {
-		f.closed = append(f.closed, mergeRequest)
-		f.open = slices.DeleteFunc(f.open, func(open *clientgitlab.BasicMergeRequest) bool { return open.IID == mergeRequest })
-	}
-
-	return &clientgitlab.MergeRequest{BasicMergeRequest: clientgitlab.BasicMergeRequest{IID: mergeRequest}}, nil, nil
-}
-
-func (f *fakeMergeRequests) CreateMergeRequestNote(
-	_ any,
-	mergeRequest int64,
-	opt *clientgitlab.CreateMergeRequestNoteOptions,
-	_ ...clientgitlab.RequestOptionFunc,
-) (*clientgitlab.Note, *clientgitlab.Response, error) {
-	f.comments[mergeRequest] = *opt.Body
-
-	return &clientgitlab.Note{ID: mergeRequest}, nil, nil
-}
 
 // runs every command for real and records it, with a hook to act on the remote
 // right before a command does.
@@ -199,8 +49,162 @@ func (r *passthrough) ran(args ...string) bool {
 var _ = Describe("Git sync tasks", func() {
 	var base, source, checkout string
 	var runner *passthrough
-	var notes *fakeNotes
-	var mergeRequests *fakeMergeRequests
+
+	// the notes GitLab holds per merge request; none is ever listed, so none is updated.
+	var notes *mockgitlab.MockNotesAdapter
+	var bodies map[int64]string
+
+	// the merge requests GitLab would hold, so a run that finds one open updates it and
+	// a create racing another run can be answered the way GitLab answers it.
+	var mergeRequests *mockgitlab.MockMergeRequestsAdapter
+	var (
+		opened   []*clientgitlab.BasicMergeRequest
+		listed   []*clientgitlab.ListProjectMergeRequestsOptions
+		created  []*clientgitlab.CreateMergeRequestOptions
+		updated  []*clientgitlab.UpdateMergeRequestOptions
+		comments map[int64]string
+		closed   []int64
+		users    map[string]int64
+		conflict bool
+		// how many creates GitLab answers with a source branch it does not know yet.
+		missing int
+		merged  []*clientgitlab.BasicMergeRequest
+		commits []string
+	)
+
+	// which calls a spec makes depends on its mode, so every call may happen.
+	gitlabNotes := func() {
+		notes = mockgitlab.NewMockNotesAdapter(GinkgoT())
+		bodies = map[int64]string{}
+
+		notes.EXPECT().
+			ListMergeRequestNotes(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+			Return(nil, nil, nil).
+			Maybe()
+
+		notes.EXPECT().
+			CreateMergeRequestNote(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+			RunAndReturn(func(
+				_ any,
+				mergeRequest int64,
+				opt *clientgitlab.CreateMergeRequestNoteOptions,
+				_ ...clientgitlab.RequestOptionFunc,
+			) (*clientgitlab.Note, *clientgitlab.Response, error) {
+				bodies[mergeRequest] = *opt.Body
+
+				return &clientgitlab.Note{ID: mergeRequest}, nil, nil
+			}).
+			Maybe()
+	}
+
+	gitlabMergeRequests := func() {
+		mergeRequests = mockgitlab.NewMockMergeRequestsAdapter(GinkgoT())
+		opened, listed, created, updated = nil, nil, nil, nil
+		comments = map[int64]string{}
+		closed, users, conflict, missing, merged, commits = nil, nil, false, 0, nil, nil
+
+		mergeRequests.EXPECT().
+			ListMergeRequestsByCommit(mock.Anything, mock.Anything, mock.Anything).
+			RunAndReturn(func(
+				_ any,
+				sha string,
+				_ ...clientgitlab.RequestOptionFunc,
+			) ([]*clientgitlab.BasicMergeRequest, *clientgitlab.Response, error) {
+				commits = append(commits, sha)
+
+				return merged, &clientgitlab.Response{}, nil
+			}).
+			Maybe()
+
+		mergeRequests.EXPECT().
+			ListUsers(mock.Anything, mock.Anything).
+			RunAndReturn(func(
+				opt *clientgitlab.ListUsersOptions,
+				_ ...clientgitlab.RequestOptionFunc,
+			) ([]*clientgitlab.User, *clientgitlab.Response, error) {
+				id, ok := users[*opt.Username]
+				if !ok {
+					return []*clientgitlab.User{}, &clientgitlab.Response{}, nil
+				}
+
+				return []*clientgitlab.User{{ID: id, Username: *opt.Username}}, &clientgitlab.Response{}, nil
+			}).
+			Maybe()
+
+		mergeRequests.EXPECT().
+			ListProjectMergeRequests(mock.Anything, mock.Anything, mock.Anything).
+			RunAndReturn(func(
+				_ any,
+				opt *clientgitlab.ListProjectMergeRequestsOptions,
+				_ ...clientgitlab.RequestOptionFunc,
+			) ([]*clientgitlab.BasicMergeRequest, *clientgitlab.Response, error) {
+				listed = append(listed, opt)
+
+				return opened, &clientgitlab.Response{}, nil
+			}).
+			Maybe()
+
+		mergeRequests.EXPECT().
+			CreateMergeRequest(mock.Anything, mock.Anything, mock.Anything).
+			RunAndReturn(func(
+				_ any,
+				opt *clientgitlab.CreateMergeRequestOptions,
+				_ ...clientgitlab.RequestOptionFunc,
+			) (*clientgitlab.MergeRequest, *clientgitlab.Response, error) {
+				created = append(created, opt)
+
+				if missing > 0 {
+					missing--
+
+					return nil, nil, &clientgitlab.ErrorResponse{StatusCode: http.StatusBadRequest, Message: "{message: {source_branch: [does not exist]}}"}
+				}
+
+				if conflict {
+					conflict = false
+					opened = append(opened, &clientgitlab.BasicMergeRequest{IID: 42, State: "opened"})
+
+					return nil, nil, &clientgitlab.ErrorResponse{StatusCode: http.StatusConflict, Message: "Another open merge request already exists for this source branch"}
+				}
+
+				opened = append(opened, &clientgitlab.BasicMergeRequest{IID: 1, State: "opened"})
+
+				return &clientgitlab.MergeRequest{BasicMergeRequest: clientgitlab.BasicMergeRequest{IID: 1, WebURL: "https://gitlab.test/-/merge_requests/1"}}, nil, nil
+			}).
+			Maybe()
+
+		mergeRequests.EXPECT().
+			UpdateMergeRequest(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+			RunAndReturn(func(
+				_ any,
+				mergeRequest int64,
+				opt *clientgitlab.UpdateMergeRequestOptions,
+				_ ...clientgitlab.RequestOptionFunc,
+			) (*clientgitlab.MergeRequest, *clientgitlab.Response, error) {
+				updated = append(updated, opt)
+
+				if opt.StateEvent != nil && *opt.StateEvent == "close" {
+					closed = append(closed, mergeRequest)
+					opened = slices.DeleteFunc(opened, func(candidate *clientgitlab.BasicMergeRequest) bool { return candidate.IID == mergeRequest })
+				}
+
+				return &clientgitlab.MergeRequest{BasicMergeRequest: clientgitlab.BasicMergeRequest{IID: mergeRequest}}, nil, nil
+			}).
+			Maybe()
+
+		mergeRequests.EXPECT().
+			CreateMergeRequestNote(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+			RunAndReturn(func(
+				_ any,
+				mergeRequest int64,
+				opt *clientgitlab.CreateMergeRequestNoteOptions,
+				_ ...clientgitlab.RequestOptionFunc,
+			) (*clientgitlab.Note, *clientgitlab.Response, error) {
+				comments[mergeRequest] = *opt.Body
+
+				return &clientgitlab.Note{ID: mergeRequest}, nil, nil
+			}).
+			Maybe()
+	}
 
 	invoke := func(dir string, args ...string) string {
 		GinkgoHelper()
@@ -294,8 +298,8 @@ var _ = Describe("Git sync tasks", func() {
 		write(filepath.Join(source, "kept.txt"), "changed")
 
 		runner = &passthrough{}
-		notes = &fakeNotes{bodies: map[int64]string{}}
-		mergeRequests = &fakeMergeRequests{comments: map[int64]string{}}
+		gitlabNotes()
+		gitlabMergeRequests()
 
 		previousNotes, previousMergeRequests := newNotes, newMergeRequests
 		newNotes = func(_ gitlab.MergeRequestReportConfig) (gitlab.NotesAdapter, error) { return notes, nil }
@@ -364,20 +368,20 @@ var _ = Describe("Git sync tasks", func() {
 			Expect(runner.ran("push")).To(BeFalse())
 			Expect(head("group/project", p.Branch)).To(BeEmpty())
 
-			Expect(notes.bodies).To(HaveKey(int64(7)))
-			Expect(notes.bodies[7]).To(ContainSubstring("## Sync into `group/project@next`"))
-			Expect(notes.bodies[7]).To(ContainSubstring("### Not yet generated on `feature`\n\n1 file(s) changed.\n\n`out/kept.txt`\n\n```diff\n@@ -1 +1 @@\n"))
-			Expect(notes.bodies[7]).To(ContainSubstring("### Already generated on `feature`\n\n1 file(s) changed.\n\n`out/removed.txt`\n"))
-			Expect(notes.bodies[7]).To(ContainSubstring("\n`out/removed.txt`\n\n```diff\ndeleted file mode 100644\n@@ -1 +0,0 @@\n"))
-			Expect(notes.bodies[7]).To(ContainSubstring("-removed\n\\ No newline at end of file\n```\n"))
-			Expect(notes.bodies[7]).To(ContainSubstring("+changed"))
+			Expect(bodies).To(HaveKey(int64(7)))
+			Expect(bodies[7]).To(ContainSubstring("## Sync into `group/project@next`"))
+			Expect(bodies[7]).To(ContainSubstring("### Not yet generated on `feature`\n\n1 file(s) changed.\n\n`out/kept.txt`\n\n```diff\n@@ -1 +1 @@\n"))
+			Expect(bodies[7]).To(ContainSubstring("### Already generated on `feature`\n\n1 file(s) changed.\n\n`out/removed.txt`\n"))
+			Expect(bodies[7]).To(ContainSubstring("\n`out/removed.txt`\n\n```diff\ndeleted file mode 100644\n@@ -1 +0,0 @@\n"))
+			Expect(bodies[7]).To(ContainSubstring("-removed\n\\ No newline at end of file\n```\n"))
+			Expect(bodies[7]).To(ContainSubstring("+changed"))
 
 			patch, err := os.ReadFile(p.Patch)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(patch)).To(ContainSubstring("diff --git a/out/removed.txt b/out/removed.txt"))
 
 			Expect(filepath.Join(checkout, "out")).NotTo(BeAnExistingFile())
-			Expect(mergeRequests.created).To(BeEmpty())
+			Expect(created).To(BeEmpty())
 		})
 
 		// the checkout of the pipeline is the branch, which carries what an earlier sync
@@ -395,7 +399,7 @@ var _ = Describe("Git sync tasks", func() {
 
 			Expect(run(p)).To(Succeed())
 
-			body := notes.bodies[7]
+			body := bodies[7]
 			pending := strings.Index(body, "### Not yet generated on `feature`\n\n1 file(s) changed.\n\n`out/added.txt`\n")
 			generated := strings.Index(body, "### Already generated on `feature`\n\n2 file(s) changed.\n\n`out/kept.txt`\n")
 			Expect(pending).To(BeNumerically(">=", 0), body)
@@ -415,7 +419,7 @@ var _ = Describe("Git sync tasks", func() {
 
 			Expect(run(p)).To(Succeed())
 
-			Expect(notes.bodies[7]).To(ContainSubstring(
+			Expect(bodies[7]).To(ContainSubstring(
 				"### Not yet generated on `feature`\n\nNo changes beyond what `feature` already carries.\n" +
 					"\n### Already generated on `feature`\n\n2 file(s) changed.\n",
 			))
@@ -441,7 +445,7 @@ var _ = Describe("Git sync tasks", func() {
 
 			Expect(run(p)).To(Succeed())
 
-			Expect(notes.bodies[7]).To(ContainSubstring(
+			Expect(bodies[7]).To(ContainSubstring(
 				"### Not yet generated on `feature`\n\nNo changes beyond what `feature` already carries.\n",
 			))
 		})
@@ -455,11 +459,11 @@ var _ = Describe("Git sync tasks", func() {
 
 			Expect(run(p)).To(Succeed())
 
-			Expect(notes.bodies).To(BeEmpty())
-			Expect(mergeRequests.updated).To(HaveLen(1))
-			Expect(*mergeRequests.updated[0].Description).To(ContainSubstring("\n2 file(s) changed.\n"))
-			Expect(*mergeRequests.updated[0].Description).To(ContainSubstring("+changed"))
-			Expect(*mergeRequests.updated[0].Description).NotTo(ContainSubstring("###"))
+			Expect(bodies).To(BeEmpty())
+			Expect(updated).To(HaveLen(1))
+			Expect(*updated[0].Description).To(ContainSubstring("\n2 file(s) changed.\n"))
+			Expect(*updated[0].Description).To(ContainSubstring("+changed"))
+			Expect(*updated[0].Description).NotTo(ContainSubstring("###"))
 			Expect(runner.ran("push")).To(BeFalse())
 		})
 
@@ -474,17 +478,17 @@ var _ = Describe("Git sync tasks", func() {
 
 			Expect(runner.ran("clone")).To(BeTrue())
 			Expect(runner.ran("worktree", "add")).To(BeFalse())
-			Expect(notes.bodies[7]).To(ContainSubstring("## Sync into `group/other@next`"))
-			Expect(notes.bodies[7]).To(ContainSubstring("\n2 file(s) changed.\n"))
-			Expect(notes.bodies[7]).NotTo(ContainSubstring("###"))
-			Expect(notes.bodies[7]).To(ContainSubstring("+changed"))
+			Expect(bodies[7]).To(ContainSubstring("## Sync into `group/other@next`"))
+			Expect(bodies[7]).To(ContainSubstring("\n2 file(s) changed.\n"))
+			Expect(bodies[7]).NotTo(ContainSubstring("###"))
+			Expect(bodies[7]).To(ContainSubstring("+changed"))
 		})
 
 		DescribeTable(
 			"posts the report on the merge requests open from the branch",
 			func(open string, listed []int64, expected []int64) {
 				for _, iid := range listed {
-					mergeRequests.open = append(mergeRequests.open, &clientgitlab.BasicMergeRequest{IID: iid})
+					opened = append(opened, &clientgitlab.BasicMergeRequest{IID: iid})
 				}
 
 				p := pipe(ModeReport)
@@ -494,7 +498,7 @@ var _ = Describe("Git sync tasks", func() {
 				Expect(run(p)).To(Succeed())
 
 				reported := []int64{}
-				for iid := range notes.bodies {
+				for iid := range bodies {
 					reported = append(reported, iid)
 				}
 
@@ -517,9 +521,9 @@ var _ = Describe("Git sync tasks", func() {
 
 			Expect(run(p)).To(Succeed())
 
-			Expect(mergeRequests.listed).To(HaveLen(1))
-			Expect(*mergeRequests.listed[0].SourceBranch).To(Equal("feature"))
-			Expect(*mergeRequests.listed[0].State).To(Equal("opened"))
+			Expect(listed).To(HaveLen(1))
+			Expect(*listed[0].SourceBranch).To(Equal("feature"))
+			Expect(*listed[0].State).To(Equal("opened"))
 		})
 
 		It("refuses an open merge request it can not parse", func() {
@@ -539,11 +543,11 @@ var _ = Describe("Git sync tasks", func() {
 
 		Expect(run(p)).To(Succeed())
 
-		Expect(notes.bodies[7]).To(ContainSubstring("No changes."))
+		Expect(bodies[7]).To(ContainSubstring("No changes."))
 		Expect(runner.ran("commit")).To(BeFalse())
 		Expect(runner.ran("push")).To(BeFalse())
-		Expect(mergeRequests.created).To(BeEmpty())
-		Expect(mergeRequests.comments).To(BeEmpty())
+		Expect(created).To(BeEmpty())
+		Expect(comments).To(BeEmpty())
 	})
 
 	Describe("publish", func() {
@@ -566,11 +570,11 @@ var _ = Describe("Git sync tasks", func() {
 			Expect(strings.Fields(invoke(checkout, "diff", "--name-status", tip, "FETCH_HEAD"))).
 				To(Equal([]string{"M", "out/kept.txt", "D", "out/removed.txt"}))
 
-			Expect(mergeRequests.created).To(HaveLen(1))
-			Expect(*mergeRequests.created[0].Title).To(Equal("chore: sync generated files"))
-			Expect(*mergeRequests.created[0].SourceBranch).To(Equal(p.Branch))
-			Expect(*mergeRequests.created[0].TargetBranch).To(Equal("next"))
-			Expect(*mergeRequests.created[0].Description).To(ContainSubstring("+changed"))
+			Expect(created).To(HaveLen(1))
+			Expect(*created[0].Title).To(Equal("chore: sync generated files"))
+			Expect(*created[0].SourceBranch).To(Equal(p.Branch))
+			Expect(*created[0].TargetBranch).To(Equal("next"))
+			Expect(*created[0].Description).To(ContainSubstring("+changed"))
 		})
 
 		It("replaces what an earlier run pushed and updates the merge request it opened", func() {
@@ -583,9 +587,9 @@ var _ = Describe("Git sync tasks", func() {
 			Expect(run(pipe(ModePublish))).To(Succeed())
 
 			Expect(head("group/project", "sync/group-project-generate")).NotTo(Or(BeEmpty(), Equal(first)))
-			Expect(mergeRequests.created).To(HaveLen(1))
-			Expect(mergeRequests.updated).To(HaveLen(1))
-			Expect(*mergeRequests.updated[0].Description).To(ContainSubstring("+changed again"))
+			Expect(created).To(HaveLen(1))
+			Expect(updated).To(HaveLen(1))
+			Expect(*updated[0].Description).To(ContainSubstring("+changed again"))
 		})
 
 		It("force pushes over whatever another run pushed to the branch in the meantime", func() {
@@ -609,7 +613,7 @@ var _ = Describe("Git sync tasks", func() {
 			Expect(pushed).NotTo(Equal(invoke(racer, "rev-parse", "HEAD")))
 			invoke(checkout, "fetch", "--quiet", "origin", p.Branch)
 			Expect(invoke(checkout, "show", "FETCH_HEAD:out/kept.txt")).To(Equal("changed"))
-			Expect(mergeRequests.created).To(HaveLen(1))
+			Expect(created).To(HaveLen(1))
 		})
 
 		Describe("once the target already matches", func() {
@@ -631,8 +635,8 @@ var _ = Describe("Git sync tasks", func() {
 
 				Expect(run(pipe(ModePublish))).To(Succeed())
 
-				Expect(mergeRequests.closed).To(Equal([]int64{1}))
-				Expect(mergeRequests.comments[1]).To(Equal(
+				Expect(closed).To(Equal([]int64{1}))
+				Expect(comments[1]).To(Equal(
 					"## Sync into `group/project@next`\n\nJob: generate\n\n" +
 						"No changes. `group/project@next` already matches what the job generates, " +
 						"so this merge request is closed and `sync/group-project-generate` is deleted.\n",
@@ -650,14 +654,14 @@ var _ = Describe("Git sync tasks", func() {
 
 				Expect(run(p)).To(Succeed())
 
-				Expect(mergeRequests.closed).To(BeEmpty())
-				Expect(mergeRequests.comments).To(BeEmpty())
+				Expect(closed).To(BeEmpty())
+				Expect(comments).To(BeEmpty())
 				Expect(head("group/project", "sync/group-project-generate")).NotTo(BeEmpty())
 			})
 		})
 
 		It("opens the merge request with the configured assignees and reviewers", func() {
-			mergeRequests.users = map[string]int64{"alice": 11, "carol": 13}
+			users = map[string]int64{"alice": 11, "carol": 13}
 
 			p := pipe(ModePublish)
 			p.Assignees = []string{"alice"}
@@ -665,16 +669,16 @@ var _ = Describe("Git sync tasks", func() {
 
 			Expect(run(p)).To(Succeed())
 
-			Expect(mergeRequests.created).To(HaveLen(1))
-			Expect(*mergeRequests.created[0].AssigneeIDs).To(Equal([]int64{11}))
-			Expect(*mergeRequests.created[0].ReviewerIDs).To(Equal([]int64{13}))
+			Expect(created).To(HaveLen(1))
+			Expect(*created[0].AssigneeIDs).To(Equal([]int64{11}))
+			Expect(*created[0].ReviewerIDs).To(Equal([]int64{13}))
 		})
 
 		Describe("on the merge requests merged into the commit", func() {
 			// only the one merged into the default branch from a branch other than the
 			// sync branch is the change the pipeline publishes.
 			BeforeEach(func() {
-				mergeRequests.merged = []*clientgitlab.BasicMergeRequest{
+				merged = []*clientgitlab.BasicMergeRequest{
 					{IID: 5, State: "merged", SourceBranch: "feature", TargetBranch: "main"},
 					{IID: 6, State: "merged", SourceBranch: "sync/group-project-generate", TargetBranch: "main"},
 					{IID: 8, State: "merged", SourceBranch: "feature", TargetBranch: "next"},
@@ -687,9 +691,9 @@ var _ = Describe("Git sync tasks", func() {
 
 				Expect(run(p)).To(Succeed())
 
-				Expect(mergeRequests.commits).To(Equal([]string{p.ReportMetadata.CommitSha}))
-				Expect(notes.bodies).To(HaveLen(1))
-				Expect(notes.bodies[5]).To(Equal(
+				Expect(commits).To(Equal([]string{p.ReportMetadata.CommitSha}))
+				Expect(bodies).To(HaveLen(1))
+				Expect(bodies[5]).To(Equal(
 					"## Sync into `group/project@next`\n\nJob: generate\n\n" +
 						"Merged into `main`, and synced in [group/project!1](https://gitlab.test/-/merge_requests/1).\n" +
 						"\n<!-- gitlab-pipes:mr-report:generate:group/project:next:merged -->",
@@ -702,8 +706,8 @@ var _ = Describe("Git sync tasks", func() {
 
 				Expect(run(pipe(ModePublish))).To(Succeed())
 
-				Expect(notes.bodies).To(HaveLen(1))
-				Expect(notes.bodies[5]).To(HavePrefix(
+				Expect(bodies).To(HaveLen(1))
+				Expect(bodies[5]).To(HavePrefix(
 					"## Sync into `group/project@next`\n\nJob: generate\n\n" +
 						"Merged into `main` with no changes. `group/project@next` already matches what the job generates.\n",
 				))
@@ -715,25 +719,25 @@ var _ = Describe("Git sync tasks", func() {
 
 				Expect(run(p)).To(MatchError(ContainSubstring("no longer the head")))
 
-				Expect(mergeRequests.commits).To(BeEmpty())
-				Expect(notes.bodies).To(BeEmpty())
+				Expect(commits).To(BeEmpty())
+				Expect(bodies).To(BeEmpty())
 			})
 
 			It("leaves them alone in report mode", func() {
 				Expect(run(pipe(ModeReport))).To(Succeed())
 
-				Expect(mergeRequests.commits).To(BeEmpty())
+				Expect(commits).To(BeEmpty())
 			})
 		})
 
 		It("updates the merge request another run opened between the listing and the creation", func() {
-			mergeRequests.conflict = true
+			conflict = true
 
 			Expect(run(pipe(ModePublish))).To(Succeed())
 
-			Expect(mergeRequests.created).To(HaveLen(1))
-			Expect(mergeRequests.listed).To(HaveLen(2))
-			Expect(mergeRequests.updated).To(HaveLen(1))
+			Expect(created).To(HaveLen(1))
+			Expect(listed).To(HaveLen(2))
+			Expect(updated).To(HaveLen(1))
 		})
 
 		It("fails the publish once the commit of the pipeline is no longer the head of the default branch", func() {
@@ -743,10 +747,10 @@ var _ = Describe("Git sync tasks", func() {
 
 			Expect(run(p)).To(MatchError(ContainSubstring("no longer the head")))
 
-			Expect(notes.bodies[7]).To(ContainSubstring("+changed"))
+			Expect(bodies[7]).To(ContainSubstring("+changed"))
 			Expect(runner.ran("commit")).To(BeFalse())
 			Expect(head("group/project", p.Branch)).To(BeEmpty())
-			Expect(mergeRequests.created).To(BeEmpty())
+			Expect(created).To(BeEmpty())
 		})
 
 		Describe("on the branch the pipeline runs on", func() {
@@ -767,10 +771,10 @@ var _ = Describe("Git sync tasks", func() {
 				Expect(invoke(checkout, "rev-parse", "FETCH_HEAD^")).To(Equal(tip))
 				Expect(head("group/project", "main")).To(Equal(tip))
 
-				Expect(mergeRequests.created).To(HaveLen(1))
-				Expect(*mergeRequests.created[0].TargetBranch).To(Equal("main"))
-				Expect(*mergeRequests.created[0].Description).To(ContainSubstring("\n1 file(s) changed.\n"))
-				Expect(*mergeRequests.created[0].Description).NotTo(ContainSubstring("###"))
+				Expect(created).To(HaveLen(1))
+				Expect(*created[0].TargetBranch).To(Equal("main"))
+				Expect(*created[0].Description).To(ContainSubstring("\n1 file(s) changed.\n"))
+				Expect(*created[0].Description).NotTo(ContainSubstring("###"))
 			})
 
 			It("publishes nothing and deletes the sync branch once the merged merge request regenerates unchanged", func() {
@@ -784,17 +788,17 @@ var _ = Describe("Git sync tasks", func() {
 
 				*C = Ctx{}
 				runner = &passthrough{}
-				mergeRequests = &fakeMergeRequests{comments: map[int64]string{}}
+				gitlabMergeRequests()
 
 				second := self()
 				second.MergeRequestReport.MergeRequestIid = 7
 
 				Expect(run(second)).To(Succeed())
 
-				Expect(notes.bodies[7]).To(ContainSubstring("No changes."))
+				Expect(bodies[7]).To(ContainSubstring("No changes."))
 				Expect(runner.ran("commit")).To(BeFalse())
 				Expect(runner.ran("push", "--force")).To(BeFalse())
-				Expect(mergeRequests.created).To(BeEmpty())
+				Expect(created).To(BeEmpty())
 				Expect(head("group/project", second.Branch)).To(BeEmpty())
 			})
 
@@ -806,7 +810,7 @@ var _ = Describe("Git sync tasks", func() {
 
 				Expect(runner.ran("commit")).To(BeFalse())
 				Expect(head("group/project", p.Branch)).To(BeEmpty())
-				Expect(mergeRequests.created).To(BeEmpty())
+				Expect(created).To(BeEmpty())
 			})
 		})
 
@@ -822,21 +826,21 @@ var _ = Describe("Git sync tasks", func() {
 			previous := sourceBranchDelay
 			sourceBranchDelay = 0
 			DeferCleanup(func() { sourceBranchDelay = previous })
-			mergeRequests.missing = 2
+			missing = 2
 
 			Expect(run(pipe(ModePublish))).To(Succeed())
-			Expect(mergeRequests.created).To(HaveLen(3))
-			Expect(mergeRequests.open).To(HaveLen(1))
+			Expect(created).To(HaveLen(3))
+			Expect(opened).To(HaveLen(1))
 		})
 
 		It("gives up once GitLab still does not know the pushed branch", func() {
 			previous := sourceBranchDelay
 			sourceBranchDelay = 0
 			DeferCleanup(func() { sourceBranchDelay = previous })
-			mergeRequests.missing = sourceBranchAttempts
+			missing = sourceBranchAttempts
 
 			Expect(run(pipe(ModePublish))).To(MatchError(ContainSubstring("source_branch")))
-			Expect(mergeRequests.created).To(HaveLen(sourceBranchAttempts))
+			Expect(created).To(HaveLen(sourceBranchAttempts))
 		})
 
 		It("credits the author of the pipeline commit as a co-author while committing as itself", func() {
@@ -870,7 +874,7 @@ var _ = Describe("Git sync tasks", func() {
 			p.MergeRequestReport.MergeRequestIid = 7
 
 			Expect(run(p)).To(Succeed())
-			Expect(notes.bodies[7]).To(ContainSubstring("+changed"))
+			Expect(bodies[7]).To(ContainSubstring("+changed"))
 		})
 	})
 })

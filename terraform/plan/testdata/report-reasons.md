@@ -9,7 +9,7 @@ This report carries the plan metadata, the action planned for every resource wit
 | State | `production` |
 | Job | `tf-plan` |
 | Terraform version | `1.14.0` |
-| Plan time | `2026-10-23T12:00:00Z` |
+| Plan time | `20261023 12:00:00 UTC` |
 | Plan schema version | `1.2` |
 
 ### Summary

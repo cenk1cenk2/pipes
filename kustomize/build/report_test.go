@@ -10,61 +10,32 @@ import (
 	"github.com/cenk1cenk2/plumber/v7/tests"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/stretchr/testify/mock"
 	"github.com/urfave/cli/v3"
 	clientgitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
+	mockgitlab "gitlab.kilic.dev/devops/pipes/internal/test/mocks/gitlab"
 	"gitlab.kilic.dev/devops/pipes/kustomize/setup"
 )
-
-type fakeNotes struct {
-	listed  []*clientgitlab.Note
-	created []string
-	updated []string
-}
-
-var _ gitlab.NotesAdapter = (*fakeNotes)(nil)
-
-func (f *fakeNotes) ListMergeRequestNotes(
-	_ any,
-	_ int64,
-	_ *clientgitlab.ListMergeRequestNotesOptions,
-	_ ...clientgitlab.RequestOptionFunc,
-) ([]*clientgitlab.Note, *clientgitlab.Response, error) {
-	return f.listed, nil, nil
-}
-
-func (f *fakeNotes) CreateMergeRequestNote(
-	_ any,
-	_ int64,
-	opt *clientgitlab.CreateMergeRequestNoteOptions,
-	_ ...clientgitlab.RequestOptionFunc,
-) (*clientgitlab.Note, *clientgitlab.Response, error) {
-	f.created = append(f.created, *opt.Body)
-
-	return &clientgitlab.Note{ID: 1}, nil, nil
-}
-
-func (f *fakeNotes) UpdateMergeRequestNote(
-	_ any,
-	_ int64,
-	note int64,
-	opt *clientgitlab.UpdateMergeRequestNoteOptions,
-	_ ...clientgitlab.RequestOptionFunc,
-) (*clientgitlab.Note, *clientgitlab.Response, error) {
-	f.updated = append(f.updated, *opt.Body)
-
-	return &clientgitlab.Note{ID: note}, nil, nil
-}
 
 var _ = Describe("merge request report", func() {
 	var repo string
 	var base string
-	var notes *fakeNotes
+	var notes *mockgitlab.MockNotesAdapter
+	var body string
 	var mergeRequestIid int64
 	var diffBase func() string
 	var logEnabled bool
 	var targetBranchSha string
+
+	expectCreate := func() {
+		notes.EXPECT().ListMergeRequestNotes("group/project", mergeRequestIid, mock.Anything, mock.Anything).Return(nil, nil, nil).Once()
+		notes.EXPECT().CreateMergeRequestNote("group/project", mergeRequestIid, mock.Anything, mock.Anything).
+			Run(func(_ any, _ int64, opt *clientgitlab.CreateMergeRequestNoteOptions, _ ...clientgitlab.RequestOptionFunc) {
+				body = *opt.Body
+			}).Return(&clientgitlab.Note{ID: 1}, nil, nil).Once()
+	}
 
 	git := func(args ...string) string {
 		GinkgoHelper()
@@ -101,7 +72,8 @@ var _ = Describe("merge request report", func() {
 
 	BeforeEach(func() {
 		repo = GinkgoT().TempDir()
-		notes = &fakeNotes{}
+		notes = mockgitlab.NewMockNotesAdapter(GinkgoT())
+		body = ""
 		mergeRequestIid = 7
 		diffBase = func() string { return base }
 		logEnabled = true
@@ -165,12 +137,9 @@ var _ = Describe("merge request report", func() {
 		write("fresh/kustomization.yaml", "resources:\n  - fresh.yaml\n")
 		write("fresh/fresh.yaml", configMap("fresh", "new"))
 		commit()
+		expectCreate()
 
 		Expect(run("app", "fresh", "same")).To(Succeed())
-
-		Expect(notes.updated).To(BeEmpty())
-		Expect(notes.created).To(HaveLen(1))
-		body := notes.created[0]
 
 		Expect(body).To(ContainSubstring("## Rendered manifests against `" + base[:8] + "`"))
 		Expect(body).To(ContainSubstring("Job: kustomize"))
@@ -190,25 +159,28 @@ var _ = Describe("merge request report", func() {
 	It("notes a change that renders the same manifests", func() {
 		write("same/README.md", "not rendered\n")
 		commit()
+		expectCreate()
 
 		Expect(run("app", "same")).To(Succeed())
 
-		Expect(notes.updated).To(BeEmpty())
-		Expect(notes.created).To(HaveLen(1))
-		Expect(notes.created[0]).To(ContainSubstring("| `same` | 0 | 0 | 0 |"))
-		Expect(notes.created[0]).To(ContainSubstring("No changes."))
+		Expect(body).To(ContainSubstring("| `same` | 0 | 0 | 0 |"))
+		Expect(body).To(ContainSubstring("No changes."))
 	})
 
 	It("updates the note an earlier push left in place", func() {
 		write("same/README.md", "not rendered\n")
 		commit()
-		notes.listed = []*clientgitlab.Note{{ID: 3, Body: "earlier\n\n<!-- gitlab-pipes:mr-report:kustomize:" + repo + " -->"}}
+		earlier := &clientgitlab.Note{ID: 3, Body: "earlier\n\n<!-- gitlab-pipes:mr-report:kustomize:" + repo + " -->"}
+		notes.EXPECT().ListMergeRequestNotes("group/project", mergeRequestIid, mock.Anything, mock.Anything).
+			Return([]*clientgitlab.Note{earlier}, nil, nil).Once()
+		notes.EXPECT().UpdateMergeRequestNote("group/project", mergeRequestIid, earlier.ID, mock.Anything, mock.Anything).
+			Run(func(_ any, _ int64, _ int64, opt *clientgitlab.UpdateMergeRequestNoteOptions, _ ...clientgitlab.RequestOptionFunc) {
+				body = *opt.Body
+			}).Return(earlier, nil, nil).Once()
 
 		Expect(run("app", "same")).To(Succeed())
 
-		Expect(notes.created).To(BeEmpty())
-		Expect(notes.updated).To(HaveLen(1))
-		Expect(notes.updated[0]).To(ContainSubstring("No changes."))
+		Expect(body).To(ContainSubstring("No changes."))
 	})
 
 	It("names an overlay the base can not render and still opens the note", func() {
@@ -216,12 +188,12 @@ var _ = Describe("merge request report", func() {
 		base = commit()
 		write("app/kustomization.yaml", "resources:\n  - kept.yaml\n")
 		commit()
+		expectCreate()
 
 		Expect(run("app")).To(Succeed())
 
-		Expect(notes.created).To(HaveLen(1))
-		Expect(notes.created[0]).To(ContainSubstring("| can not render the base |"))
-		Expect(notes.created[0]).To(ContainSubstring("can not be rendered on the base, so it is left out of the diff"))
+		Expect(body).To(ContainSubstring("| can not render the base |"))
+		Expect(body).To(ContainSubstring("can not be rendered on the base, so it is left out of the diff"))
 	})
 
 	It("reports in the job log alone when the merge request note is disabled", func() {
@@ -231,8 +203,6 @@ var _ = Describe("merge request report", func() {
 
 		Expect(run("app")).To(Succeed())
 
-		Expect(notes.created).To(BeEmpty())
-		Expect(notes.updated).To(BeEmpty())
 		Expect(git("worktree", "list", "--porcelain")).NotTo(ContainSubstring("kustomize-base-"))
 	})
 
@@ -242,12 +212,12 @@ var _ = Describe("merge request report", func() {
 		write("app/kept.yaml", configMap("kept", "later"))
 		commit()
 		targetBranchSha = target
+		expectCreate()
 
 		Expect(run("app")).To(Succeed())
 
-		Expect(notes.created).To(HaveLen(1))
-		Expect(notes.created[0]).To(ContainSubstring("## Rendered manifests against `" + target[:8] + "`"))
-		Expect(notes.created[0]).To(ContainSubstring("-  value: after\n+  value: later\n"))
+		Expect(body).To(ContainSubstring("## Rendered manifests against `" + target[:8] + "`"))
+		Expect(body).To(ContainSubstring("-  value: after\n+  value: later\n"))
 	})
 
 	It("stays out of a pipeline that has no base to diff against", func() {
@@ -257,7 +227,6 @@ var _ = Describe("merge request report", func() {
 
 		Expect(run("app")).To(Succeed())
 
-		Expect(notes.created).To(BeEmpty())
 		Expect(git("worktree", "list", "--porcelain")).NotTo(ContainSubstring("kustomize-base-"))
 	})
 })

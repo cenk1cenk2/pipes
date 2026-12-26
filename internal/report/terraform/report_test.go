@@ -23,6 +23,7 @@ var _ = Describe("Terraform merge request report", func() {
 				PipelineUrl:    "https://gitlab.example.test/project/-/pipelines/42",
 				CommitShortSha: "01234567",
 				ToolVersion:    "1.0.0",
+				PlanTime:       "2026-06-01T01:23:45.123+03:00",
 			},
 			Actions: []terraform.Action{
 				{
@@ -77,6 +78,7 @@ var _ = Describe("Terraform merge request report", func() {
 		Expect(body).To(ContainSubstring("## Example report"))
 		Expect(body).To(ContainSubstring("| Stack | `example` |"))
 		Expect(body).To(ContainSubstring("| Pulumi version | `1.0.0` |"))
+		Expect(body).To(ContainSubstring("| Plan time | `20260531 22:23:45 UTC` |"))
 		Expect(body).To(ContainSubstring("| Job | [plan](https://gitlab.example.test/project/-/jobs/1) |"))
 		Expect(body).To(ContainSubstring("### Output properties"))
 		Expect(body).To(ContainSubstring("Total planned actions: 2."))
@@ -509,11 +511,9 @@ No attribute changes.
 		}
 		Expect(plan).To(ContainSubstring(`<summary><a name="pipes-tf-plan-production-d313b40-create-1"></a><code>+ create</code> <code>aws_s3_bucket.logs</code></summary>`))
 
-		// a merge request carries the plan of its own pipeline and that of the default
-		// branch, which a fast-forward merge plans on the same commit.
-		deploy, err := terraform.RenderNote(report, "tf-plan:production:deploy-planned", "d313b40")
+		deploy, err := terraform.RenderNote(report, "tf-plan:staging", "d313b40")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(deploy).To(ContainSubstring(`<a name="pipes-tf-plan-production-deploy-planned-d313b40-create-1"></a>`))
+		Expect(deploy).To(ContainSubstring(`<a name="pipes-tf-plan-staging-d313b40-create-1"></a>`))
 		Expect(deploy).NotTo(ContainSubstring(`name="pipes-tf-plan-production-d313b40-`))
 	})
 

@@ -3,6 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Status | {{ .Status }} |
+{{- if .Finished }}
+| Finished at | {{ .Finished }} |
+{{- end }}
 | Branch | `{{ .Branch | cell }}` |
 {{- if .Target }}
 | {{ .Labels.Target }} | `{{ .Target | cell }}` |

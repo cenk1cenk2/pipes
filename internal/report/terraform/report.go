@@ -11,12 +11,15 @@ import (
 	"slices"
 	"strings"
 	"text/template"
+	"time"
 
 	. "github.com/cenk1cenk2/plumber/v7"
 )
 
 //go:embed assets/report.md.gotmpl
 var reportTemplate string
+
+const timestampLayout = "20060102 15:04:05 MST"
 
 // The plan report shared by the Terraform and Pulumi pipes; a pipe reporting on
 // something else brings its own model and template.
@@ -106,6 +109,17 @@ func (m Metadata) Any() bool {
 	return m != Metadata{}
 }
 
+func (m Metadata) planTimestamp() (string, string) {
+	stamp, err := time.Parse(time.RFC3339, m.PlanTime)
+	label := "Plan time"
+	if err != nil || stamp.IsZero() {
+		label = "Report time"
+		stamp = time.Now()
+	}
+
+	return label, stamp.UTC().Format(timestampLayout)
+}
+
 func (r Report) Total() int {
 	total := 0
 	for _, action := range r.Actions {
@@ -154,7 +168,8 @@ func (c Change) changesProperty() bool {
 type (
 	reportView struct {
 		Report
-		Actions []actionView
+		TimeLabel string
+		Actions   []actionView
 		// leaves only the summary, for a note that tells what a deploy went through.
 		Brief bool
 	}
@@ -249,6 +264,9 @@ func renderReport(view reportView) (string, error) {
 
 func newReportView(report Report, layout DiffLayout) reportView {
 	view := reportView{Report: report}
+	if report.Metadata.Any() {
+		view.TimeLabel, view.Metadata.PlanTime = report.Metadata.planTimestamp()
+	}
 
 	for _, action := range report.Actions {
 		resources, unchanged := action.Resources, []Resource(nil)

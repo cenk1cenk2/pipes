@@ -5,6 +5,7 @@ import (
 	"github.com/urfave/cli/v3"
 	"gitlab.kilic.dev/devops/pipes/internal/ci"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
+	"gitlab.kilic.dev/devops/pipes/internal/slack"
 )
 
 const CategoryApply = "Apply"
@@ -42,5 +43,6 @@ var Flags = CombineFlags(
 		},
 	},
 	gitlab.NewFlags(gitlab.Options{Destination: &P.MergeRequestReport}),
+	slack.NewFlags(slack.Options{Destination: &P.SlackReport}),
 	ci.NewFlags(ci.Options{Destination: &P.ReportMetadata}),
 )

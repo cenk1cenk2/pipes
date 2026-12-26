@@ -9,7 +9,7 @@ This report carries the plan metadata, the action planned for every resource wit
 | Stack | `dev` |
 | Job | `pulumi-preview` |
 | Pulumi version | `3.187.0` |
-| Plan time | `2026-05-31T12:30:00Z` |
+| Plan time | `20260531 12:30:00 UTC` |
 | Plan schema version | `1` |
 
 ### Summary

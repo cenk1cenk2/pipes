@@ -76,10 +76,10 @@ Preview the Pulumi changes.
 
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
-| `$SLACK_REPORT_ENABLED` | Post the counts of the plan to Slack, without any resource or value, once a Slack app token and channel or a webhook URL is set. | `bool` | `true` |
-| `$SLACK_REPORT_WEBHOOK_URL` | Slack incoming webhook URL to post the plan counts to, which is a secret. Used only without a Slack app token and channel. | `string` |  |
-| `$SLACK_REPORT_TOKEN` | Bot token (xoxb) of the Slack app with chat:write that posts the plan counts to the channel, which is a secret. | `string` |  |
-| `$SLACK_REPORT_CHANNEL` | ID of the Slack channel the app posts the plan counts to, such as C0123456789. | `string` |  |
+| `$SLACK_REPORT_ENABLED` | Post plan counts and threaded deployment results to Slack after a merge to the protected default branch. Requires GitLab API access. Webhooks only post plans. | `bool` | `true` |
+| `$SLACK_REPORT_WEBHOOK_URL` | Secret incoming webhook URL for plan summaries only. Used when no bot token and channel are configured. | `string` |  |
+| `$SLACK_REPORT_TOKEN` | Secret Slack bot token (xoxb) with chat:write for plan summaries and threaded deployment results. | `string` |  |
+| `$SLACK_REPORT_CHANNEL` | Slack channel ID for plan summaries and deployment replies, such as C0123456789. Use the same channel in both jobs. | `string` |  |
 
 **Stack**
 
@@ -132,6 +132,18 @@ Apply the Pulumi changes.
 | Flag / Environment | Description | Type | Default |
 | --- | --- | --- | --- |
 | `$PULUMI_CWD` | Working directory for pulumi commands. | `string` | `"."` |
+
+</details>
+
+<details>
+<summary>Slack Report</summary>
+
+| Flag / Environment | Description | Type | Default |
+| --- | --- | --- | --- |
+| `$SLACK_REPORT_ENABLED` | Post plan counts and threaded deployment results to Slack after a merge to the protected default branch. Requires GitLab API access. Webhooks only post plans. | `bool` | `true` |
+| `$SLACK_REPORT_WEBHOOK_URL` | Secret incoming webhook URL for plan summaries only. Used when no bot token and channel are configured. | `string` |  |
+| `$SLACK_REPORT_TOKEN` | Secret Slack bot token (xoxb) with chat:write for plan summaries and threaded deployment results. | `string` |  |
+| `$SLACK_REPORT_CHANNEL` | Slack channel ID for plan summaries and deployment replies, such as C0123456789. Use the same channel in both jobs. | `string` |  |
 
 </details>
 

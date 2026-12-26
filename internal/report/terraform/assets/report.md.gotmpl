@@ -69,9 +69,7 @@ This report carries the plan metadata, the action planned for every resource wit
 {{- if .Metadata.ToolVersion }}
 | {{ .Labels.ToolVersion }} | `{{ .Metadata.ToolVersion | cell }}` |
 {{- end }}
-{{- if .Metadata.PlanTime }}
-| Plan time | `{{ .Metadata.PlanTime | cell }}` |
-{{- end }}
+| {{ .TimeLabel }} | `{{ .Metadata.PlanTime }}` |
 {{- if .Metadata.PlanSchema }}
 | Plan schema version | `{{ .Metadata.PlanSchema | cell }}` |
 {{- end }}

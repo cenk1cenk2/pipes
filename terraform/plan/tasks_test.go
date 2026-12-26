@@ -10,6 +10,7 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/urfave/cli/v3"
 
+	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/terraform/setup"
 	"gitlab.kilic.dev/devops/pipes/terraform/state"
 	"gitlab.kilic.dev/devops/pipes/tests/fixtures"
@@ -55,8 +56,21 @@ var _ = Describe("Terraform plan tasks", func() {
 		})
 	})
 
+	It("still knows the merge request of the pipeline while its report is off", func() {
+		seed("production", ".")
+		*P = Pipe{Plan: Plan{Output: "plan"}, MergeRequestReport: gitlab.MergeRequestReportConfig{MergeRequestIid: 7}}
+
+		Expect(fixtures.Cli(fixtures.Runner(), tests.TaskListCli{
+			AppName:     "pipe-terraform",
+			CommandName: "plan",
+			TaskLists:   []tests.TaskListFactory{func(p *Plumber, _ *cli.Command) *TaskList { return New(p) }},
+		}).Run()).To(Succeed())
+
+		Expect(C.Report.MergeRequest.MergeRequestIid).To(Equal(int64(7)))
+	})
+
 	Describe("Terraform plan", func() {
-		// only the plan task runs, since the report tasks that follow it would reach for
+		// only the plan task runs, since the report task that follows it would reach for
 		// a plan file the stubbed command never wrote.
 		run := func(runner *tests.TestingCommandRunner, environment map[string]string) error {
 			GinkgoHelper()
