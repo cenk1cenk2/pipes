@@ -6,6 +6,7 @@ import (
 	"gitlab.kilic.dev/devops/pipes/internal/ci"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/slack"
+	"gitlab.kilic.dev/devops/pipes/terraform/plan"
 )
 
 const CategoryApply = "Apply"
@@ -25,7 +26,7 @@ var Flags = CombineFlags(
 			),
 			Usage:       "Output file for terraform apply.",
 			Required:    false,
-			Value:       "plan",
+			Value:       plan.DefaultPlan,
 			Destination: &P.Apply.Output,
 		},
 

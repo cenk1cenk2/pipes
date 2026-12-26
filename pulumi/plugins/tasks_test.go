@@ -66,6 +66,10 @@ var _ = Describe("Pulumi plugins", func() {
 	})
 
 	Describe("Prune", func() {
+		BeforeEach(func() {
+			*setup.P = setup.Pipe{}
+		})
+
 		run := func(runner *tests.TestingCommandRunner, env map[string]string) error {
 			GinkgoHelper()
 
@@ -99,7 +103,6 @@ var _ = Describe("Pulumi plugins", func() {
 		}
 
 		It("does not run without a Pulumi home", func() {
-			GinkgoT().Setenv("PULUMI_HOME", "")
 			runner := fixtures.Runner(list)
 
 			Expect(run(runner, map[string]string{})).To(Succeed())
@@ -108,7 +111,6 @@ var _ = Describe("Pulumi plugins", func() {
 		})
 
 		It("removes every version but the newest", func() {
-			GinkgoT().Setenv("PULUMI_HOME", "")
 			runner := fixtures.Runner(list, tests.TestingCommandResponse{Name: "pulumi"})
 
 			Expect(run(runner, map[string]string{"PULUMI_HOME": "/cache"})).To(Succeed())
@@ -120,8 +122,8 @@ var _ = Describe("Pulumi plugins", func() {
 			Expect(invocations[1].Dir).To(Equal("projects/api"))
 		})
 
-		It("reads the Pulumi home of the environment too", func() {
-			GinkgoT().Setenv("PULUMI_HOME", "/cache")
+		It("reads the Pulumi home of the job too", func() {
+			setup.P.Home = "/cache"
 			runner := fixtures.Runner(list, tests.TestingCommandResponse{Name: "pulumi"})
 
 			Expect(run(runner, map[string]string{})).To(Succeed())
@@ -130,7 +132,7 @@ var _ = Describe("Pulumi plugins", func() {
 		})
 
 		It("does not fail the run when the plugins are not readable", func() {
-			GinkgoT().Setenv("PULUMI_HOME", "/cache")
+			setup.P.Home = "/cache"
 			runner := fixtures.Runner(tests.TestingCommandResponse{Name: "pulumi", Stdout: "not json\n"})
 
 			Expect(run(runner, map[string]string{})).To(Succeed())

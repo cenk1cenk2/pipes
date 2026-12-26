@@ -45,6 +45,20 @@ var Flags = []cli.Flag{
 		Destination: &P.LogLevel,
 	},
 
+	// terraform reads this itself, so it is hidden instead of offered as a setting.
+	&cli.StringFlag{
+		Category: CategoryConfig,
+		Name:     "terraform.plugin-cache-dir",
+		Sources: cli.NewValueSourceChain(
+			cli.EnvVar("TF_PLUGIN_CACHE_DIR"),
+		),
+		Usage:       "Plugin cache directory, which is created since terraform refuses a missing one.",
+		Required:    false,
+		Hidden:      true,
+		Value:       "",
+		Destination: &P.PluginCacheDir,
+	},
+
 	// CategoryCIVariables
 
 	&cli.StringFlag{

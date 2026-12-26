@@ -16,11 +16,10 @@ func publish(tl *TaskList) *Task {
 	return tl.CreateTask("publish").
 		Set(func(ctx context.Context, t *Task) error {
 			pkg := P.Package
-			tag := os.Getenv("CI_COMMIT_TAG")
-			version := tag
-			if name, release, ok := strings.Cut(tag, "@"); ok {
+			version := P.Tag
+			if name, release, ok := strings.Cut(P.Tag, "@"); ok {
 				if name == "" || release == "" || (pkg != "" && pkg != name) {
-					return fmt.Errorf("tag %q does not select package %q", tag, pkg)
+					return fmt.Errorf("tag %q does not select package %q", P.Tag, pkg)
 				}
 
 				pkg, version = name, release

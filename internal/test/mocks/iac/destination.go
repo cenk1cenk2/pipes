@@ -2,14 +2,14 @@
 // github.com/vektra/mockery
 // template: testify
 
-package mockterraform
+package mockiac
 
 import (
 	"context"
 
 	"github.com/cenk1cenk2/plumber/v7"
 	mock "github.com/stretchr/testify/mock"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 )
 
 // NewMockDestination creates a new instance of MockDestination. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
@@ -49,7 +49,7 @@ func (_m *MockDestination) EXPECT() *MockDestination_Expecter {
 }
 
 // Accepts provides a mock function for the type MockDestination
-func (_mock *MockDestination) Accepts(kind terraform.MessageKind) bool {
+func (_mock *MockDestination) Accepts(kind iac.MessageKind) bool {
 	ret := _mock.Called(kind)
 
 	if len(ret) == 0 {
@@ -57,7 +57,7 @@ func (_mock *MockDestination) Accepts(kind terraform.MessageKind) bool {
 	}
 
 	var r0 bool
-	if returnFunc, ok := ret.Get(0).(func(terraform.MessageKind) bool); ok {
+	if returnFunc, ok := ret.Get(0).(func(iac.MessageKind) bool); ok {
 		r0 = returnFunc(kind)
 	} else {
 		r0 = ret.Get(0).(bool)
@@ -71,16 +71,16 @@ type MockDestination_Accepts_Call struct {
 }
 
 // Accepts is a helper method to define mock.On call
-//   - kind terraform.MessageKind
+//   - kind iac.MessageKind
 func (_e *MockDestination_Expecter) Accepts(kind any) *MockDestination_Accepts_Call {
 	return &MockDestination_Accepts_Call{Call: _e.mock.On("Accepts", kind)}
 }
 
-func (_c *MockDestination_Accepts_Call) Run(run func(kind terraform.MessageKind)) *MockDestination_Accepts_Call {
+func (_c *MockDestination_Accepts_Call) Run(run func(kind iac.MessageKind)) *MockDestination_Accepts_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 terraform.MessageKind
+		var arg0 iac.MessageKind
 		if args[0] != nil {
-			arg0 = args[0].(terraform.MessageKind)
+			arg0 = args[0].(iac.MessageKind)
 		}
 		run(
 			arg0,
@@ -94,13 +94,13 @@ func (_c *MockDestination_Accepts_Call) Return(b bool) *MockDestination_Accepts_
 	return _c
 }
 
-func (_c *MockDestination_Accepts_Call) RunAndReturn(run func(kind terraform.MessageKind) bool) *MockDestination_Accepts_Call {
+func (_c *MockDestination_Accepts_Call) RunAndReturn(run func(kind iac.MessageKind) bool) *MockDestination_Accepts_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // Send provides a mock function for the type MockDestination
-func (_mock *MockDestination) Send(ctx context.Context, t *plumber.Task, message terraform.Message) error {
+func (_mock *MockDestination) Send(ctx context.Context, t *plumber.Task, message iac.Message) error {
 	ret := _mock.Called(ctx, t, message)
 
 	if len(ret) == 0 {
@@ -108,7 +108,7 @@ func (_mock *MockDestination) Send(ctx context.Context, t *plumber.Task, message
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, *plumber.Task, terraform.Message) error); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *plumber.Task, iac.Message) error); ok {
 		r0 = returnFunc(ctx, t, message)
 	} else {
 		r0 = ret.Error(0)
@@ -124,12 +124,12 @@ type MockDestination_Send_Call struct {
 // Send is a helper method to define mock.On call
 //   - ctx context.Context
 //   - t *plumber.Task
-//   - message terraform.Message
+//   - message iac.Message
 func (_e *MockDestination_Expecter) Send(ctx any, t any, message any) *MockDestination_Send_Call {
 	return &MockDestination_Send_Call{Call: _e.mock.On("Send", ctx, t, message)}
 }
 
-func (_c *MockDestination_Send_Call) Run(run func(ctx context.Context, t *plumber.Task, message terraform.Message)) *MockDestination_Send_Call {
+func (_c *MockDestination_Send_Call) Run(run func(ctx context.Context, t *plumber.Task, message iac.Message)) *MockDestination_Send_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -139,9 +139,9 @@ func (_c *MockDestination_Send_Call) Run(run func(ctx context.Context, t *plumbe
 		if args[1] != nil {
 			arg1 = args[1].(*plumber.Task)
 		}
-		var arg2 terraform.Message
+		var arg2 iac.Message
 		if args[2] != nil {
-			arg2 = args[2].(terraform.Message)
+			arg2 = args[2].(iac.Message)
 		}
 		run(
 			arg0,
@@ -157,7 +157,7 @@ func (_c *MockDestination_Send_Call) Return(err error) *MockDestination_Send_Cal
 	return _c
 }
 
-func (_c *MockDestination_Send_Call) RunAndReturn(run func(ctx context.Context, t *plumber.Task, message terraform.Message) error) *MockDestination_Send_Call {
+func (_c *MockDestination_Send_Call) RunAndReturn(run func(ctx context.Context, t *plumber.Task, message iac.Message) error) *MockDestination_Send_Call {
 	_c.Call.Return(run)
 	return _c
 }

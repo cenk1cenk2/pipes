@@ -19,4 +19,13 @@ var Flags = []cli.Flag{
 		Usage:       "Check the distributions with uv publish --dry-run without uploading them.",
 		Destination: &P.DryRun,
 	},
+	// the runner exports this, so it is hidden instead of offered as a setting.
+	&cli.StringFlag{
+		Category:    CategoryPublish,
+		Name:        "python.publish.tag",
+		Sources:     cli.NewValueSourceChain(cli.EnvVar("CI_COMMIT_TAG")),
+		Usage:       "Release tag that selects the package and the version the distributions have to match.",
+		Hidden:      true,
+		Destination: &P.Tag,
+	},
 }

@@ -1,4 +1,4 @@
-package terraform_test
+package iac_test
 
 import (
 	"fmt"
@@ -7,15 +7,15 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 )
 
 var _ = Describe("Terraform merge request report", func() {
-	report := func(labels terraform.Labels) terraform.Report {
-		return terraform.Report{
+	report := func(labels iac.Labels) iac.Report {
+		return iac.Report{
 			Title:  "Example report",
 			Labels: labels,
-			Metadata: terraform.Metadata{
+			Metadata: iac.Metadata{
 				Target:         "example",
 				JobName:        "plan",
 				JobUrl:         "https://gitlab.example.test/project/-/jobs/1",
@@ -25,27 +25,27 @@ var _ = Describe("Terraform merge request report", func() {
 				ToolVersion:    "1.0.0",
 				PlanTime:       "2026-06-01T01:23:45.123+03:00",
 			},
-			Actions: []terraform.Action{
+			Actions: []iac.Action{
 				{
 					Action: "create",
-					Resources: []terraform.Resource{{
+					Resources: []iac.Resource{{
 						Name: "one",
-						Changes: []terraform.Change{
-							{Name: "name", Action: terraform.ChangeCreate, After: `"one"`},
+						Changes: []iac.Change{
+							{Name: "name", Action: iac.ChangeCreate, After: `"one"`},
 						},
 					}},
-					Outputs: []terraform.Output{{Name: "first"}},
+					Outputs: []iac.Output{{Name: "first"}},
 				},
 				{
 					Action:    "move",
-					Resources: []terraform.Resource{{Name: "two", PreviousName: "old-two"}},
+					Resources: []iac.Resource{{Name: "two", PreviousName: "old-two"}},
 				},
 			},
 		}
 	}
 
-	terraformLabels := terraform.Labels{Target: "State", Outputs: "Outputs", ToolVersion: "Terraform version"}
-	pulumiLabels := terraform.Labels{Target: "Stack", Outputs: "Output properties", ToolVersion: "Pulumi version"}
+	terraformLabels := iac.Labels{Target: "State", Outputs: "Outputs", ToolVersion: "Terraform version"}
+	pulumiLabels := iac.Labels{Target: "Stack", Outputs: "Output properties", ToolVersion: "Pulumi version"}
 
 	headings := func(body string) []string {
 		found := []string{}
@@ -61,10 +61,10 @@ var _ = Describe("Terraform merge request report", func() {
 	// both pipes render through this template, so the section skeleton is the
 	// contract that keeps their reports readable side by side on one merge request.
 	It("keeps one structure whichever labels it renders", func() {
-		terraformBody, err := terraform.RenderReport(report(terraformLabels), terraform.DiffPlan)
+		terraformBody, err := iac.RenderReport(report(terraformLabels), iac.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 
-		pulumiBody, err := terraform.RenderReport(report(pulumiLabels), terraform.DiffPlan)
+		pulumiBody, err := iac.RenderReport(report(pulumiLabels), iac.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(headings(terraformBody)).NotTo(BeEmpty())
@@ -72,7 +72,7 @@ var _ = Describe("Terraform merge request report", func() {
 	})
 
 	It("names the tool specific concepts from the labels", func() {
-		body, err := terraform.RenderReport(report(pulumiLabels), terraform.DiffPlan)
+		body, err := iac.RenderReport(report(pulumiLabels), iac.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(body).To(ContainSubstring("## Example report"))
@@ -87,7 +87,7 @@ var _ = Describe("Terraform merge request report", func() {
 	// the note is read on GitLab, which folds the html, and in the job log, which
 	// strips it down to the summary line and the code block under it.
 	It("folds every resource into a section of its own", func() {
-		body, err := terraform.RenderReport(report(terraformLabels), terraform.DiffPlan)
+		body, err := iac.RenderReport(report(terraformLabels), iac.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(body).To(ContainSubstring(strings.TrimSpace(`
@@ -113,17 +113,17 @@ No attribute changes.
 	})
 
 	It("keeps a pipe in a metadata value inside its table cell", func() {
-		body, err := terraform.RenderReport(terraform.Report{
+		body, err := iac.RenderReport(iac.Report{
 			Title:    "Example report",
-			Metadata: terraform.Metadata{JobName: "plan: [a | b]"},
-		}, terraform.DiffPlan)
+			Metadata: iac.Metadata{JobName: "plan: [a | b]"},
+		}, iac.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(body).To(ContainSubstring("| Job | `plan: [a \\| b]` |"))
 	})
 
 	It("says so when there is nothing to report", func() {
-		body, err := terraform.RenderReport(terraform.Report{Title: "Example report"}, terraform.DiffPlan)
+		body, err := iac.RenderReport(iac.Report{Title: "Example report"}, iac.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(body).To(ContainSubstring("No changes detected."))
@@ -131,16 +131,16 @@ No attribute changes.
 	})
 
 	Describe("attribute diff", func() {
-		render := func(changes ...terraform.Change) string {
+		render := func(changes ...iac.Change) string {
 			GinkgoHelper()
 
-			body, err := terraform.RenderReport(terraform.Report{
+			body, err := iac.RenderReport(iac.Report{
 				Title: "Example report",
-				Actions: []terraform.Action{{
+				Actions: []iac.Action{{
 					Action:    "update",
-					Resources: []terraform.Resource{{Name: "one", Changes: changes}},
+					Resources: []iac.Resource{{Name: "one", Changes: changes}},
 				}},
-			}, terraform.DiffPlan)
+			}, iac.DiffPlan)
 			Expect(err).NotTo(HaveOccurred())
 
 			return body
@@ -148,14 +148,14 @@ No attribute changes.
 
 		It("writes a change per line with its children indented under it", func() {
 			body := render(
-				terraform.Change{Name: "size", Action: terraform.ChangeUpdate, Before: "1", After: "2"},
-				terraform.Change{Name: "tags", Action: terraform.ChangeCreate, Children: []terraform.Change{
-					{Name: "env", Action: terraform.ChangeCreate, After: `"dev"`},
+				iac.Change{Name: "size", Action: iac.ChangeUpdate, Before: "1", After: "2"},
+				iac.Change{Name: "tags", Action: iac.ChangeCreate, Children: []iac.Change{
+					{Name: "env", Action: iac.ChangeCreate, After: `"dev"`},
 				}},
-				terraform.Change{Name: "old", Action: terraform.ChangeDelete, Before: `"x"`},
-				terraform.Change{Name: "gone", Action: terraform.ChangeDelete},
-				terraform.Change{Name: "engine", Action: terraform.ChangeUpdate, Before: `"a"`, After: `"b"`, Note: "forces replacement"},
-				terraform.Change{Name: "data", Action: terraform.ChangeUpdate, Children: []terraform.Change{
+				iac.Change{Name: "old", Action: iac.ChangeDelete, Before: `"x"`},
+				iac.Change{Name: "gone", Action: iac.ChangeDelete},
+				iac.Change{Name: "engine", Action: iac.ChangeUpdate, Before: `"a"`, After: `"b"`, Note: "forces replacement"},
+				iac.Change{Name: "data", Action: iac.ChangeUpdate, Children: []iac.Change{
 					{Name: "level", After: `"debug"`},
 				}},
 			)
@@ -175,27 +175,27 @@ No attribute changes.
 		// a code host only highlights the lines of a diff block that open with a plus or
 		// a minus, which an update on one line marked with a tilde never does.
 		It("writes an update as its old line removed and its new line added for a code host", func() {
-			body, err := terraform.RenderReport(terraform.Report{
+			body, err := iac.RenderReport(iac.Report{
 				Title: "Example report",
-				Actions: []terraform.Action{{
+				Actions: []iac.Action{{
 					Action: "update",
-					Resources: []terraform.Resource{{Name: "one", Changes: []terraform.Change{
-						{Name: "size", Action: terraform.ChangeUpdate, Before: "1", After: "2"},
-						{Name: "engine", Action: terraform.ChangeUpdate, Before: `"a"`, After: `"b"`, Note: "forces replacement"},
-						{Name: "data", Action: terraform.ChangeUpdate, Children: []terraform.Change{
-							{Name: "level", Action: terraform.ChangeUpdate, Before: `"info"`, After: `"debug"`},
-							{Name: "mode", Action: terraform.ChangeUpdate, After: `"a"`},
+					Resources: []iac.Resource{{Name: "one", Changes: []iac.Change{
+						{Name: "size", Action: iac.ChangeUpdate, Before: "1", After: "2"},
+						{Name: "engine", Action: iac.ChangeUpdate, Before: `"a"`, After: `"b"`, Note: "forces replacement"},
+						{Name: "data", Action: iac.ChangeUpdate, Children: []iac.Change{
+							{Name: "level", Action: iac.ChangeUpdate, Before: `"info"`, After: `"debug"`},
+							{Name: "mode", Action: iac.ChangeUpdate, After: `"a"`},
 						}},
 						{
 							Name:   "policy",
-							Action: terraform.ChangeUpdate,
-							Before: terraform.FormatValue("a\nb\n"),
-							After:  terraform.FormatValue("a\nc\n"),
+							Action: iac.ChangeUpdate,
+							Before: iac.FormatValue("a\nb\n"),
+							After:  iac.FormatValue("a\nc\n"),
 						},
-						{Name: "tags", Action: terraform.ChangeCreate, After: `"x"`},
+						{Name: "tags", Action: iac.ChangeCreate, After: `"x"`},
 					}}},
 				}},
-			}, terraform.DiffUnified)
+			}, iac.DiffUnified)
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(body).To(ContainSubstring(strings.TrimSpace(`
@@ -220,28 +220,28 @@ No attribute changes.
 		// the report is what a plan is read through, so a diff it shortened would send
 		// its reader back to the raw plan output for exactly the resource they came for.
 		It("writes a long value out whole", func() {
-			body := render(terraform.Change{Name: "blob", Action: terraform.ChangeCreate, After: strings.Repeat("x", 4096)})
+			body := render(iac.Change{Name: "blob", Action: iac.ChangeCreate, After: strings.Repeat("x", 4096)})
 
 			Expect(body).To(ContainSubstring("+ blob: " + strings.Repeat("x", 4096) + "\n"))
 		})
 
 		It("writes every attribute of every resource out whole", func() {
-			resources := make([]terraform.Resource, 20)
+			resources := make([]iac.Resource, 20)
 			for index := range resources {
 				resources[index].Name = fmt.Sprintf("resource-%02d", index)
 				for attr := range 500 {
-					resources[index].Changes = append(resources[index].Changes, terraform.Change{
+					resources[index].Changes = append(resources[index].Changes, iac.Change{
 						Name:   fmt.Sprintf("attr%03d", attr),
-						Action: terraform.ChangeCreate,
+						Action: iac.ChangeCreate,
 						After:  "1",
 					})
 				}
 			}
 
-			body, err := terraform.RenderReport(terraform.Report{
+			body, err := iac.RenderReport(iac.Report{
 				Title:   "Example report",
-				Actions: []terraform.Action{{Action: "create", Resources: resources}},
-			}, terraform.DiffPlan)
+				Actions: []iac.Action{{Action: "create", Resources: resources}},
+			}, iac.DiffPlan)
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(strings.Count(body, "+ attr499: 1")).To(Equal(len(resources)))
@@ -249,7 +249,7 @@ No attribute changes.
 		})
 
 		It("writes a value that spans lines as a heredoc carrying the action on every line", func() {
-			body := render(terraform.Expand(terraform.ChangeCreate, "policy", "path \"a\" {\n  capabilities = [\"read\"]\n}\n"))
+			body := render(iac.Expand(iac.ChangeCreate, "policy", "path \"a\" {\n  capabilities = [\"read\"]\n}\n"))
 
 			Expect(body).To(ContainSubstring(strings.TrimSpace(`
 + policy: <<-EOT
@@ -261,11 +261,11 @@ No attribute changes.
 		})
 
 		It("marks only the lines that changed between two values that span lines", func() {
-			body := render(terraform.Change{
+			body := render(iac.Change{
 				Name:   "policy",
-				Action: terraform.ChangeUpdate,
-				Before: terraform.FormatValue("path \"a\" {\n  capabilities = [\"read\"]\n}\n"),
-				After:  terraform.FormatValue("path \"a\" {\n  capabilities = [\"read\", \"update\"]\n}\n"),
+				Action: iac.ChangeUpdate,
+				Before: iac.FormatValue("path \"a\" {\n  capabilities = [\"read\"]\n}\n"),
+				After:  iac.FormatValue("path \"a\" {\n  capabilities = [\"read\", \"update\"]\n}\n"),
 				Note:   "forces replacement",
 			})
 
@@ -280,11 +280,11 @@ No attribute changes.
 		})
 
 		It("writes both sides whole when only one of them spans lines", func() {
-			body := render(terraform.Change{
+			body := render(iac.Change{
 				Name:   "script",
-				Action: terraform.ChangeUpdate,
-				Before: terraform.FormatValue(nil),
-				After:  terraform.FormatValue("a\nb"),
+				Action: iac.ChangeUpdate,
+				Before: iac.FormatValue(nil),
+				After:  iac.FormatValue("a\nb"),
 			})
 
 			Expect(body).To(ContainSubstring(strings.TrimSpace(`
@@ -298,11 +298,11 @@ No attribute changes.
 		})
 
 		It("writes both sides whole when they are too long to line up", func() {
-			body := render(terraform.Change{
+			body := render(iac.Change{
 				Name:   "blob",
-				Action: terraform.ChangeUpdate,
-				Before: terraform.FormatValue("shared\n" + strings.Repeat("a\n", 1100)),
-				After:  terraform.FormatValue("shared\n" + strings.Repeat("b\n", 1100)),
+				Action: iac.ChangeUpdate,
+				Before: iac.FormatValue("shared\n" + strings.Repeat("a\n", 1100)),
+				After:  iac.FormatValue("shared\n" + strings.Repeat("b\n", 1100)),
 			})
 
 			Expect(body).To(ContainSubstring("\n-   shared\n"))
@@ -311,33 +311,33 @@ No attribute changes.
 		})
 
 		It("keeps a value with backticks inside the code block", func() {
-			body := render(terraform.Change{Name: "script", Action: terraform.ChangeCreate, After: "\"echo ```\""})
+			body := render(iac.Change{Name: "script", Action: iac.ChangeCreate, After: "\"echo ```\""})
 
 			Expect(body).To(ContainSubstring("````diff\n+ script: \"echo ```\"\n````"))
 		})
 	})
 
 	Describe("Compare", func() {
-		update := terraform.ChangeUpdate
+		update := iac.ChangeUpdate
 
 		It("says nothing changed between equal values", func() {
-			_, changed := terraform.Compare("a", map[string]any{"b": "c"}, map[string]any{"b": "c"})
+			_, changed := iac.Compare("a", map[string]any{"b": "c"}, map[string]any{"b": "c"})
 
 			Expect(changed).To(BeFalse())
 		})
 
 		It("compares objects and lists of objects child by child", func() {
-			change, changed := terraform.Compare("root",
+			change, changed := iac.Compare("root",
 				map[string]any{"keep": "x", "gone": "y", "rules": []any{map[string]any{"port": float64(80)}}},
 				map[string]any{"keep": "x", "new": "z", "rules": []any{map[string]any{"port": float64(443)}}},
 			)
 
 			Expect(changed).To(BeTrue())
-			Expect(change).To(Equal(terraform.Change{Name: "root", Action: update, Children: []terraform.Change{
-				{Name: "gone", Action: terraform.ChangeDelete, Before: `"y"`},
-				{Name: "new", Action: terraform.ChangeCreate, After: `"z"`},
-				{Name: "rules", Action: update, Children: []terraform.Change{
-					{Name: "[0]", Action: update, Children: []terraform.Change{
+			Expect(change).To(Equal(iac.Change{Name: "root", Action: update, Children: []iac.Change{
+				{Name: "gone", Action: iac.ChangeDelete, Before: `"y"`},
+				{Name: "new", Action: iac.ChangeCreate, After: `"z"`},
+				{Name: "rules", Action: update, Children: []iac.Change{
+					{Name: "[0]", Action: update, Children: []iac.Change{
 						{Name: "port", Action: update, Before: "80", After: "443"},
 					}},
 				}},
@@ -345,17 +345,17 @@ No attribute changes.
 		})
 
 		It("compares two strings holding JSON documents as the documents", func() {
-			change, _ := terraform.Compare("values", `{"a": 1, "b": 2}`, `{"a": 1, "b": 3}`)
+			change, _ := iac.Compare("values", `{"a": 1, "b": 2}`, `{"a": 1, "b": 3}`)
 
-			Expect(change).To(Equal(terraform.Change{Name: "values", Action: update, Note: terraform.JSONEncoded, Children: []terraform.Change{
+			Expect(change).To(Equal(iac.Change{Name: "values", Action: update, Note: iac.JSONEncoded, Children: []iac.Change{
 				{Name: "b", Action: update, Before: "2", After: "3"},
 			}}))
 		})
 
 		It("writes out what a marker replaces attribute by attribute", func() {
-			change, _ := terraform.Compare("meta", map[string]any{"a": "x"}, terraform.Marker("[unknown]"))
+			change, _ := iac.Compare("meta", map[string]any{"a": "x"}, iac.Marker("[unknown]"))
 
-			Expect(change).To(Equal(terraform.Change{Name: "meta", Action: update, Children: []terraform.Change{
+			Expect(change).To(Equal(iac.Change{Name: "meta", Action: update, Children: []iac.Change{
 				{Name: "a", Action: update, Before: `"x"`, After: "[unknown]"},
 			}}))
 		})
@@ -363,25 +363,25 @@ No attribute changes.
 
 	Describe("Expand", func() {
 		It("writes objects and lists of objects out one child per line", func() {
-			change := terraform.Expand(terraform.ChangeCreate, "root", map[string]any{
+			change := iac.Expand(iac.ChangeCreate, "root", map[string]any{
 				"cidr":  []any{"10.0.0.0/8", "10.1.0.0/16"},
 				"empty": map[string]any{},
 				"rules": []any{map[string]any{"port": float64(80)}},
-				"key":   terraform.Marker("(sensitive value)"),
+				"key":   iac.Marker("(sensitive value)"),
 				"none":  nil,
 			})
 
-			Expect(change).To(Equal(terraform.Change{
+			Expect(change).To(Equal(iac.Change{
 				Name:   "root",
-				Action: terraform.ChangeCreate,
-				Children: []terraform.Change{
-					{Name: "cidr", Action: terraform.ChangeCreate, After: `["10.0.0.0/8", "10.1.0.0/16"]`},
-					{Name: "empty", Action: terraform.ChangeCreate, After: "{}"},
-					{Name: "key", Action: terraform.ChangeCreate, After: "(sensitive value)"},
-					{Name: "none", Action: terraform.ChangeCreate, After: "null"},
-					{Name: "rules", Action: terraform.ChangeCreate, Children: []terraform.Change{
-						{Name: "[0]", Action: terraform.ChangeCreate, Children: []terraform.Change{
-							{Name: "port", Action: terraform.ChangeCreate, After: "80"},
+				Action: iac.ChangeCreate,
+				Children: []iac.Change{
+					{Name: "cidr", Action: iac.ChangeCreate, After: `["10.0.0.0/8", "10.1.0.0/16"]`},
+					{Name: "empty", Action: iac.ChangeCreate, After: "{}"},
+					{Name: "key", Action: iac.ChangeCreate, After: "(sensitive value)"},
+					{Name: "none", Action: iac.ChangeCreate, After: "null"},
+					{Name: "rules", Action: iac.ChangeCreate, Children: []iac.Change{
+						{Name: "[0]", Action: iac.ChangeCreate, Children: []iac.Change{
+							{Name: "port", Action: iac.ChangeCreate, After: "80"},
 						}},
 					}},
 				},
@@ -389,57 +389,57 @@ No attribute changes.
 		})
 
 		It("writes a string holding a JSON document out as the document", func() {
-			Expect(terraform.Expand(terraform.ChangeCreate, "values", `{"cm": {"url": "a"}}`)).To(Equal(terraform.Change{
+			Expect(iac.Expand(iac.ChangeCreate, "values", `{"cm": {"url": "a"}}`)).To(Equal(iac.Change{
 				Name:   "values",
-				Action: terraform.ChangeCreate,
-				Note:   terraform.JSONEncoded,
-				Children: []terraform.Change{
-					{Name: "cm", Action: terraform.ChangeCreate, Children: []terraform.Change{
-						{Name: "url", Action: terraform.ChangeCreate, After: `"a"`},
+				Action: iac.ChangeCreate,
+				Note:   iac.JSONEncoded,
+				Children: []iac.Change{
+					{Name: "cm", Action: iac.ChangeCreate, Children: []iac.Change{
+						{Name: "url", Action: iac.ChangeCreate, After: `"a"`},
 					}},
 				},
 			}))
 		})
 
 		It("keeps a string holding a JSON scalar list or an invalid document as the string", func() {
-			Expect(terraform.Expand(terraform.ChangeCreate, "a", `["x"]`).After).To(Equal(`"[\"x\"]"`))
-			Expect(terraform.Expand(terraform.ChangeCreate, "b", `{broken`).After).To(Equal(`"{broken"`))
+			Expect(iac.Expand(iac.ChangeCreate, "a", `["x"]`).After).To(Equal(`"[\"x\"]"`))
+			Expect(iac.Expand(iac.ChangeCreate, "b", `{broken`).After).To(Equal(`"{broken"`))
 		})
 
 		It("writes a list holding a value that spans lines one element per line", func() {
-			Expect(terraform.Expand(terraform.ChangeCreate, "lines", []any{"a", "b\nc"})).To(Equal(terraform.Change{
+			Expect(iac.Expand(iac.ChangeCreate, "lines", []any{"a", "b\nc"})).To(Equal(iac.Change{
 				Name:   "lines",
-				Action: terraform.ChangeCreate,
-				Children: []terraform.Change{
-					{Name: "[0]", Action: terraform.ChangeCreate, After: `"a"`},
-					{Name: "[1]", Action: terraform.ChangeCreate, After: "<<-EOT\n  b\n  c\nEOT"},
+				Action: iac.ChangeCreate,
+				Children: []iac.Change{
+					{Name: "[0]", Action: iac.ChangeCreate, After: `"a"`},
+					{Name: "[1]", Action: iac.ChangeCreate, After: "<<-EOT\n  b\n  c\nEOT"},
 				},
 			}))
 		})
 
 		It("keeps the value of a deletion on the before side", func() {
-			Expect(terraform.Expand(terraform.ChangeDelete, "name", "x")).To(Equal(terraform.Change{
+			Expect(iac.Expand(iac.ChangeDelete, "name", "x")).To(Equal(iac.Change{
 				Name:   "name",
-				Action: terraform.ChangeDelete,
+				Action: iac.ChangeDelete,
 				Before: `"x"`,
 			}))
 		})
 	})
 
 	It("keeps a string that spans lines escaped inside a nested value", func() {
-		Expect(terraform.FormatValue([]any{"a\nb"})).To(Equal(`["a\nb"]`))
+		Expect(iac.FormatValue([]any{"a\nb"})).To(Equal(`["a\nb"]`))
 	})
 
 	It("writes a nested value on one line with its keys sorted and its markers bare", func() {
-		Expect(terraform.FormatValue(map[string]any{
+		Expect(iac.FormatValue(map[string]any{
 			"b": []any{true, float64(1.5), "x"},
-			"a": terraform.Marker("[secret]"),
+			"a": iac.Marker("[secret]"),
 		})).To(Equal(`{"a": [secret], "b": [true, 1.5, "x"]}`))
 	})
 
 	DescribeTable("leads a resource with the sign of its action",
 		func(action string, glyph string) {
-			Expect(terraform.Glyph(action)).To(Equal(glyph))
+			Expect(iac.Glyph(action)).To(Equal(glyph))
 		},
 		Entry(nil, "create", "+"),
 		Entry(nil, "create-replacement", "+"),
@@ -464,13 +464,13 @@ No attribute changes.
 	)
 
 	It("keeps the replacement order in the heading and only properties in the diff", func() {
-		body, err := terraform.RenderReport(terraform.Report{
+		body, err := iac.RenderReport(iac.Report{
 			Title: "Example report",
-			Actions: []terraform.Action{{
+			Actions: []iac.Action{{
 				Action:    "replace",
-				Resources: []terraform.Resource{{Name: "one", Detail: "create before destroy"}},
+				Resources: []iac.Resource{{Name: "one", Detail: "create before destroy"}},
 			}},
-		}, terraform.DiffUnified)
+		}, iac.DiffUnified)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(body).To(ContainSubstring("| `-/+ replace` without property changes | 1 | 0 |"))
@@ -485,18 +485,18 @@ No attribute changes.
 	})
 
 	It("links every resource of a note summary to its section, under a name no other note shares", func() {
-		report := terraform.Report{
+		report := iac.Report{
 			Title: "Example report",
-			Actions: []terraform.Action{
-				{Action: "create", Resources: []terraform.Resource{{Name: "aws_s3_bucket.logs"}, {Name: "aws_s3_bucket.assets"}}},
-				{Action: "create+forget", Resources: []terraform.Resource{{
+			Actions: []iac.Action{
+				{Action: "create", Resources: []iac.Resource{{Name: "aws_s3_bucket.logs"}, {Name: "aws_s3_bucket.assets"}}},
+				{Action: "create+forget", Resources: []iac.Resource{{
 					Name:    "aws_db_instance.main",
-					Changes: []terraform.Change{{Name: "engine_version", Action: terraform.ChangeUpdate, Before: `"15"`, After: `"16"`}},
+					Changes: []iac.Change{{Name: "engine_version", Action: iac.ChangeUpdate, Before: `"15"`, After: `"16"`}},
 				}}},
 			},
 		}
 
-		plan, err := terraform.RenderNote(report, "tf-plan:production", "d313b40")
+		plan, err := iac.RenderNote(report, "tf-plan:production", "d313b40")
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(plan).To(ContainSubstring("#### `+ create` (2)\n\n" +
@@ -508,17 +508,17 @@ No attribute changes.
 		}
 		Expect(plan).To(ContainSubstring(`<summary><a name="pipes-tf-plan-production-d313b40-create-1"></a><code>+ create</code> <code>aws_s3_bucket.logs</code></summary>`))
 
-		deploy, err := terraform.RenderNote(report, "tf-plan:staging", "d313b40")
+		deploy, err := iac.RenderNote(report, "tf-plan:staging", "d313b40")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(deploy).To(ContainSubstring(`<a name="pipes-tf-plan-staging-d313b40-create-1"></a>`))
 		Expect(deploy).NotTo(ContainSubstring(`name="pipes-tf-plan-production-d313b40-`))
 	})
 
 	It("leaves the job log copy without links", func() {
-		body, err := terraform.RenderReport(terraform.Report{
+		body, err := iac.RenderReport(iac.Report{
 			Title:   "Example report",
-			Actions: []terraform.Action{{Action: "create", Resources: []terraform.Resource{{Name: "aws_s3_bucket.logs"}}}},
-		}, terraform.DiffPlan)
+			Actions: []iac.Action{{Action: "create", Resources: []iac.Resource{{Name: "aws_s3_bucket.logs"}}}},
+		}, iac.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(body).To(ContainSubstring("- `+ create`: `aws_s3_bucket.logs`\n"))

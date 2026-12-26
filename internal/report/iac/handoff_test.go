@@ -1,4 +1,4 @@
-package terraform_test
+package iac_test
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 	clientgitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	"gitlab.kilic.dev/devops/pipes/internal/slack"
 	"gitlab.kilic.dev/devops/pipes/tests/fixtures"
 )
@@ -46,12 +46,12 @@ var _ = Describe("Report handoff", func() {
 		gitLabClients, slackClients = 0, 0
 	})
 
-	source := func(job string) terraform.Source {
-		return terraform.Source{
-			Read: func(_ context.Context, _ *Task) (terraform.Report, error) {
-				return terraform.Report{
+	source := func(job string) iac.Source {
+		return iac.Source{
+			Read: func(_ context.Context, _ *Task) (iac.Report, error) {
+				return iac.Report{
 					Title:   "Pulumi preview report",
-					Actions: []terraform.Action{{Action: "create", Resources: []terraform.Resource{{Name: "planned-resource"}}}},
+					Actions: []iac.Action{{Action: "create", Resources: []iac.Resource{{Name: "planned-resource"}}}},
 				}, nil
 			},
 			PlanOutput: "plan.json",
@@ -75,8 +75,8 @@ var _ = Describe("Report handoff", func() {
 				return posted, nil
 			},
 			Discriminators: func() []string { return []string{"production"} },
-			Labels:         terraform.Labels{Target: "Stack", Apply: "Pulumi up"},
-			Metadata: terraform.Metadata{
+			Labels:         iac.Labels{Target: "Stack", Apply: "Pulumi up"},
+			Metadata: iac.Metadata{
 				Target:     "production",
 				JobName:    job,
 				JobUrl:     "https://gitlab.test/-/jobs/" + job,
@@ -86,20 +86,20 @@ var _ = Describe("Report handoff", func() {
 		}
 	}
 
-	plan := func(src terraform.Source) {
+	plan := func(src iac.Source) {
 		GinkgoHelper()
-		reporting := terraform.NewReporting(src)
+		reporting := iac.NewReporting(src)
 
-		Expect(terraform.ReportTask(NewTaskList(tests.NewPlumber().Plumber), &reporting).Run(context.Background())).To(Succeed())
+		Expect(iac.ReportTask(NewTaskList(tests.NewPlumber().Plumber), &reporting).Run(context.Background())).To(Succeed())
 	}
 
 	// forgets what the plan posted, so a spec reads the replies of the apply alone.
-	apply := func(src terraform.Source, result error) {
+	apply := func(src iac.Source, result error) {
 		GinkgoHelper()
 		posted.messages, client.commits, client.replies = nil, nil, nil
 		clear(client.bodies)
 		gitLabClients, slackClients = 0, 0
-		reporting := terraform.NewReporting(src)
+		reporting := iac.NewReporting(src)
 		applies := 0
 
 		err := reporting.Apply(context.Background(), fixtures.Task("apply"), func(_ context.Context) error {
@@ -165,13 +165,27 @@ var _ = Describe("Report handoff", func() {
 		Entry("once it failed", errors.New("secret failure"), failed, "failed"),
 	)
 
+	It("links the pipeline in an apply reply without a target", func() {
+		planned, deployed := source("plan"), source("deploy")
+		planned.Metadata.Target, deployed.Metadata.Target = "", ""
+		deployed.Metadata.PipelineUrl = "https://gitlab.test/-/pipelines/42"
+
+		plan(planned)
+		apply(deployed, nil)
+
+		Expect(client.replies).To(ConsistOf(HaveField("Body", And(
+			HavePrefix("**Pulumi up succeeded on `main`**"),
+			HaveSuffix("[`deploy`](https://gitlab.test/-/jobs/deploy) · [pipeline #42](https://gitlab.test/-/pipelines/42)"),
+		))))
+	})
+
 	It("replies under the preview once the plan after the merge took its place", func() {
 		preview := source("plan")
 		preview.MergeRequest.MergeRequestIid = 5
 		preview.MergeRequest.Branch = "fix/branch-rules"
 		client.merged[0].SourceBranch = preview.MergeRequest.Branch
-		reporting := terraform.NewReporting(preview)
-		Expect(terraform.ReportTask(NewTaskList(tests.NewPlumber().Plumber), &reporting).Run(context.Background())).To(Succeed())
+		reporting := iac.NewReporting(preview)
+		Expect(iac.ReportTask(NewTaskList(tests.NewPlumber().Plumber), &reporting).Run(context.Background())).To(Succeed())
 		Expect(client.bodies[5]).To(HavePrefix("## Pulumi preview · group/project"))
 		Expect(client.bodies[5]).To(ContainSubstring("planned-resource"))
 		previewBody := strings.TrimSuffix(client.bodies[5], "\n\n<!-- gitlab-pipes:preview -->\n\n<!-- gitlab-pipes:mr-report:plan:production -->")
@@ -324,7 +338,7 @@ var _ = Describe("Report handoff", func() {
 
 	DescribeTable(
 		"falls back to the note of the deploy when the handoff is not the one of the run",
-		func(change func(src *terraform.Source)) {
+		func(change func(src *iac.Source)) {
 			deployed := source("deploy")
 
 			plan(source("plan"))
@@ -336,12 +350,12 @@ var _ = Describe("Report handoff", func() {
 			Expect(client.bodies[5]).To(ContainSubstring("**Status: " + strings.TrimSuffix(failed, ".") + "**"))
 			Expect(slackClients).To(BeZero())
 		},
-		Entry("another project", func(src *terraform.Source) { src.MergeRequest.ProjectId = "group/other" }),
-		Entry("another pipeline", func(src *terraform.Source) { src.Metadata.PipelineId = "43" }),
-		Entry("another commit", func(src *terraform.Source) { src.Metadata.CommitSha = "def" }),
-		Entry("another target", func(src *terraform.Source) { src.Metadata.Target = "staging" }),
-		Entry("no saved plan", func(src *terraform.Source) { src.PlanOutput = "" }),
-		Entry("no handoff", func(_ *terraform.Source) { Expect(os.Remove(path)).To(Succeed()) }),
+		Entry("another project", func(src *iac.Source) { src.MergeRequest.ProjectId = "group/other" }),
+		Entry("another pipeline", func(src *iac.Source) { src.Metadata.PipelineId = "43" }),
+		Entry("another commit", func(src *iac.Source) { src.Metadata.CommitSha = "def" }),
+		Entry("another target", func(src *iac.Source) { src.Metadata.Target = "staging" }),
+		Entry("no saved plan", func(src *iac.Source) { src.PlanOutput = "" }),
+		Entry("no handoff", func(_ *iac.Source) { Expect(os.Remove(path)).To(Succeed()) }),
 	)
 
 	DescribeTable(

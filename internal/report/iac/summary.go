@@ -1,4 +1,4 @@
-package terraform
+package iac
 
 import (
 	"encoding/json/jsontext"

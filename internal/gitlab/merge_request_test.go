@@ -164,7 +164,7 @@ var _ = Describe("Merge request upsert", func() {
 	}
 
 	upsert := func() (*MergeRequestResult, error) {
-		return UpsertMergeRequest(context.Background(), mergeRequests, config, "sync body")
+		return NewMergeRequestPublisher(mergeRequests, config).Upsert(context.Background(), "sync body")
 	}
 
 	It("lists the open merge requests of the branch pair", func() {
@@ -266,7 +266,7 @@ var _ = Describe("Merge request upsert", func() {
 			config.Assignees = []string{"alice", "bob"}
 			config.Reviewers = []string{"carol"}
 
-			return UpsertMergeRequest(context.Background(), mergeRequests, config, "sync body")
+			return NewMergeRequestPublisher(mergeRequests, config).Upsert(context.Background(), "sync body")
 		}
 
 		It("creates the merge request with the resolved users", func() {

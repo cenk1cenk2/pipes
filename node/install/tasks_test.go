@@ -16,10 +16,6 @@ import (
 )
 
 var _ = Describe("Node install", func() {
-	BeforeEach(func() {
-		GinkgoT().Setenv("COREPACK_HOME", "")
-	})
-
 	seed := func(packageManager string) {
 		*setup.NodeCtx = node.Ctx{PackageManager: node.PackageManager{
 			Exe:      packageManager,
@@ -142,7 +138,6 @@ var _ = Describe("Node install", func() {
 		BeforeEach(func() {
 			home = GinkgoT().TempDir()
 			cacheDir = filepath.Join(home, "v1", "pnpm")
-			GinkgoT().Setenv("COREPACK_HOME", home)
 
 			for _, version := range []string{"9.15.0", "10.12.1", "10.13.0"} {
 				Expect(os.MkdirAll(filepath.Join(cacheDir, version), 0700)).To(Succeed())
@@ -157,6 +152,7 @@ var _ = Describe("Node install", func() {
 			}, tests.TestingCommandResponse{}, tests.TestingCommandResponse{})
 			p = pipe()
 			p.Install.Cache = true
+			p.Install.CorepackHome = home
 		})
 
 		It("keeps the install project's version and removes obsolete version trees", func() {
@@ -173,21 +169,14 @@ var _ = Describe("Node install", func() {
 			Expect(invocations[2].Dir).To(Equal("projects/web"))
 		})
 
-		DescribeTable("leaves versions alone without an explicit corepack home",
-			func(unset bool) {
-				GinkgoT().Setenv("COREPACK_HOME", "")
-				if unset {
-					Expect(os.Unsetenv("COREPACK_HOME")).To(Succeed())
-				}
+		It("leaves versions alone without an explicit corepack home", func() {
+			p.Install.CorepackHome = ""
 
-				Expect(run(runner, p, "pnpm")).To(Succeed())
+			Expect(run(runner, p, "pnpm")).To(Succeed())
 
-				Expect(os.ReadDir(cacheDir)).To(HaveLen(3))
-				Expect(runner.Invocations()).To(HaveLen(2))
-			},
-			Entry("unset", true),
-			Entry("empty", false),
-		)
+			Expect(os.ReadDir(cacheDir)).To(HaveLen(3))
+			Expect(runner.Invocations()).To(HaveLen(2))
+		})
 
 		It("leaves versions alone when the cache directory is missing", func() {
 			Expect(os.Rename(cacheDir, filepath.Join(home, "versions"))).To(Succeed())
@@ -253,7 +242,7 @@ var _ = Describe("Node install", func() {
 				outside := filepath.Join(GinkgoT().TempDir(), "cache")
 				Expect(os.Rename(target, outside)).To(Succeed())
 				Expect(os.Symlink(outside, target)).To(Succeed())
-				GinkgoT().Setenv("COREPACK_HOME", home+string(os.PathSeparator))
+				p.Install.CorepackHome = home + string(os.PathSeparator)
 
 				Expect(run(runner, p, "pnpm")).To(Succeed())
 
@@ -305,7 +294,7 @@ var _ = Describe("Node install", func() {
 
 		DescribeTable("drops the caches of the package managers the project does not use",
 			func(packageManager string) {
-				GinkgoT().Setenv("COREPACK_HOME", filepath.Join(dir, "corepack"))
+				p.Install.CorepackHome = filepath.Join(dir, "corepack")
 				cached := map[string]string{
 					"npm":  ".npm/_cacache/index",
 					"pnpm": ".pnpm/v11/index",

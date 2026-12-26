@@ -19,7 +19,7 @@ import (
 
 	"gitlab.kilic.dev/devops/pipes/internal/git"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	mockgitlab "gitlab.kilic.dev/devops/pipes/internal/test/mocks/gitlab"
 )
 
@@ -70,6 +70,14 @@ var _ = Describe("Git sync tasks", func() {
 		missing int
 		merged  []*clientgitlab.BasicMergeRequest
 		commits []string
+		// the project of every call on merge requests, in order.
+		projects []any
+	)
+
+	// what each client was made with, since the target and the report have their own token.
+	var (
+		noteConfigs         []gitlab.MergeRequestReportConfig
+		mergeRequestConfigs []gitlab.MergeRequestConfig
 	)
 
 	// which calls a spec makes depends on its mode, so every call may happen.
@@ -101,16 +109,17 @@ var _ = Describe("Git sync tasks", func() {
 		mergeRequests = mockgitlab.NewMockMergeRequestsAdapter(GinkgoT())
 		opened, listed, created, updated = nil, nil, nil, nil
 		comments = map[int64]string{}
-		closed, users, conflict, missing, merged, commits = nil, nil, false, 0, nil, nil
+		closed, users, conflict, missing, merged, commits, projects = nil, nil, false, 0, nil, nil, nil
 
 		mergeRequests.EXPECT().
 			ListMergeRequestsByCommit(mock.Anything, mock.Anything, mock.Anything).
 			RunAndReturn(func(
-				_ any,
+				project any,
 				sha string,
 				_ ...clientgitlab.RequestOptionFunc,
 			) ([]*clientgitlab.BasicMergeRequest, *clientgitlab.Response, error) {
 				commits = append(commits, sha)
+				projects = append(projects, project)
 
 				return merged, &clientgitlab.Response{}, nil
 			}).
@@ -134,11 +143,12 @@ var _ = Describe("Git sync tasks", func() {
 		mergeRequests.EXPECT().
 			ListProjectMergeRequests(mock.Anything, mock.Anything, mock.Anything).
 			RunAndReturn(func(
-				_ any,
+				project any,
 				opt *clientgitlab.ListProjectMergeRequestsOptions,
 				_ ...clientgitlab.RequestOptionFunc,
 			) ([]*clientgitlab.BasicMergeRequest, *clientgitlab.Response, error) {
 				listed = append(listed, opt)
+				projects = append(projects, project)
 
 				return opened, &clientgitlab.Response{}, nil
 			}).
@@ -147,11 +157,12 @@ var _ = Describe("Git sync tasks", func() {
 		mergeRequests.EXPECT().
 			CreateMergeRequest(mock.Anything, mock.Anything, mock.Anything).
 			RunAndReturn(func(
-				_ any,
+				project any,
 				opt *clientgitlab.CreateMergeRequestOptions,
 				_ ...clientgitlab.RequestOptionFunc,
 			) (*clientgitlab.MergeRequest, *clientgitlab.Response, error) {
 				created = append(created, opt)
+				projects = append(projects, project)
 
 				if missing > 0 {
 					missing--
@@ -175,12 +186,13 @@ var _ = Describe("Git sync tasks", func() {
 		mergeRequests.EXPECT().
 			UpdateMergeRequest(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 			RunAndReturn(func(
-				_ any,
+				project any,
 				mergeRequest int64,
 				opt *clientgitlab.UpdateMergeRequestOptions,
 				_ ...clientgitlab.RequestOptionFunc,
 			) (*clientgitlab.MergeRequest, *clientgitlab.Response, error) {
 				updated = append(updated, opt)
+				projects = append(projects, project)
 
 				if opt.StateEvent != nil && *opt.StateEvent == "close" {
 					closed = append(closed, mergeRequest)
@@ -302,8 +314,17 @@ var _ = Describe("Git sync tasks", func() {
 		gitlabMergeRequests()
 
 		previousNotes, previousMergeRequests := newNotes, newMergeRequests
-		newNotes = func(_ gitlab.MergeRequestReportConfig) (gitlab.NotesAdapter, error) { return notes, nil }
-		newMergeRequests = func(_ gitlab.MergeRequestConfig) (gitlab.MergeRequestsAdapter, error) { return mergeRequests, nil }
+		noteConfigs, mergeRequestConfigs = nil, nil
+		newNotes = func(config gitlab.MergeRequestReportConfig) (gitlab.NotesAdapter, error) {
+			noteConfigs = append(noteConfigs, config)
+
+			return notes, nil
+		}
+		newMergeRequests = func(config gitlab.MergeRequestConfig) (gitlab.MergeRequestsAdapter, error) {
+			mergeRequestConfigs = append(mergeRequestConfigs, config)
+
+			return mergeRequests, nil
+		}
 		DeferCleanup(func() {
 			newNotes, newMergeRequests = previousNotes, previousMergeRequests
 		})
@@ -335,7 +356,7 @@ var _ = Describe("Git sync tasks", func() {
 				ApiUrl:    "https://gitlab.test/api/v4",
 				ProjectId: "group/project",
 			},
-			ReportMetadata: terraform.Metadata{JobName: "generate", CommitSha: head("group/project", "main")},
+			ReportMetadata: iac.Metadata{JobName: "generate", CommitSha: head("group/project", "main")},
 		}
 	}
 
@@ -728,6 +749,43 @@ var _ = Describe("Git sync tasks", func() {
 
 				Expect(commits).To(BeEmpty())
 			})
+		})
+
+		It("writes to the target with its own token and reports with the one of the report", func() {
+			project("group/other")
+			merged = []*clientgitlab.BasicMergeRequest{{IID: 5, State: "merged", SourceBranch: "feature", TargetBranch: "main"}}
+
+			p := pipe(ModePublish)
+			p.Target.Project = "group/other"
+			p.MergeRequestReport.MergeRequestIid = 7
+
+			target := And(HaveField("Token", "glpat-test"), HaveField("ProjectId", "group/other"))
+			report := func(iid int64, identifier string) OmegaMatcher {
+				return And(
+					HaveField("Token", "glpat-report"),
+					HaveField("ProjectId", "group/project"),
+					HaveField("MergeRequestIid", iid),
+					HaveField("Identifier", identifier),
+				)
+			}
+
+			Expect(run(p)).To(Succeed())
+
+			Expect(mergeRequestConfigs).To(HaveExactElements(target, HaveField("Token", "glpat-report")))
+			Expect(projects).To(Equal([]any{"group/other", "group/other", "group/project"}))
+			Expect(noteConfigs).To(HaveExactElements(report(7, "generate:group/other:next"), report(5, "generate:group/other:next:merged")))
+
+			// the next run finds the target up to date and closes what the first one opened.
+			write(filepath.Join(source, "kept.txt"), "kept")
+			write(filepath.Join(source, "removed.txt"), "removed")
+			*C = Ctx{}
+			mergeRequestConfigs, projects = nil, nil
+
+			Expect(run(p)).To(Succeed())
+
+			Expect(closed).To(Equal([]int64{1}))
+			Expect(mergeRequestConfigs).To(HaveExactElements(target, HaveField("Token", "glpat-report")))
+			Expect(projects).To(Equal([]any{"group/other", "group/other", "group/project"}))
 		})
 
 		It("updates the merge request another run opened between the listing and the creation", func() {

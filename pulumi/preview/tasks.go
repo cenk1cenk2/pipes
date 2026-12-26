@@ -8,7 +8,7 @@ import (
 
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	"gitlab.kilic.dev/devops/pipes/internal/slack"
 	"gitlab.kilic.dev/devops/pipes/pulumi/setup"
 	"gitlab.kilic.dev/devops/pipes/pulumi/stack"
@@ -29,13 +29,13 @@ func pulumiReportDiscriminators() []string {
 
 // ReportSource reads the saved plan back out, for the preview that saved it and the up
 // that applies it alike.
-func ReportSource(p Pipe) terraform.Source {
+func ReportSource(p Pipe) iac.Source {
 	metadata := p.ReportMetadata
 	metadata.Target = stack.P.Stack
 	metadata.Cwd = setup.C.Cwd
 
-	return terraform.Source{
-		Read: func(ctx context.Context, t *Task) (terraform.Report, error) {
+	return iac.Source{
+		Read: func(ctx context.Context, t *Task) (iac.Report, error) {
 			planPath := p.Plan
 			if !filepath.IsAbs(planPath) {
 				planPath = filepath.Join(setup.C.Cwd, planPath)
@@ -43,12 +43,12 @@ func ReportSource(p Pipe) terraform.Source {
 
 			data, err := os.ReadFile(planPath)
 			if err != nil {
-				return terraform.Report{}, fmt.Errorf("read Pulumi plan file %s: %w", planPath, err)
+				return iac.Report{}, fmt.Errorf("read Pulumi plan file %s: %w", planPath, err)
 			}
 
 			return parsePulumiPlanReport(data, readStackState(ctx, t), metadata)
 		},
-		Summary:        terraform.Summarize,
+		Summary:        iac.Summarize,
 		SummaryOutput:  p.Summary.Output,
 		PlanOutput:     p.Plan,
 		Cwd:            setup.C.Cwd,

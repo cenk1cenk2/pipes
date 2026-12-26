@@ -1,8 +1,6 @@
 package gitlab
 
 import (
-	"fmt"
-
 	clientgitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
 
@@ -43,28 +41,6 @@ type ReportAdapter interface {
 	) ([]*clientgitlab.Job, *clientgitlab.Response, error)
 }
 
-type reports struct {
-	clientgitlab.NotesServiceInterface
-	clientgitlab.DiscussionsServiceInterface
-	clientgitlab.CommitsServiceInterface
-	clientgitlab.JobsServiceInterface
-}
-
-var _ ReportAdapter = (*reports)(nil)
-
 func NewReportAdapter(config MergeRequestReportConfig) (ReportAdapter, error) {
-	client, err := clientgitlab.NewClient(
-		config.Token,
-		clientgitlab.WithBaseURL(config.ApiUrl),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("create GitLab client: %w", err)
-	}
-
-	return &reports{
-		NotesServiceInterface:       client.Notes,
-		DiscussionsServiceInterface: client.Discussions,
-		CommitsServiceInterface:     client.Commits,
-		JobsServiceInterface:        client.Jobs,
-	}, nil
+	return newClient(config.Token, config.ApiUrl)
 }

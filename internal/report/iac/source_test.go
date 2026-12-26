@@ -1,4 +1,4 @@
-package terraform_test
+package iac_test
 
 import (
 	"bytes"
@@ -14,7 +14,8 @@ import (
 	. "github.com/onsi/gomega"
 
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/markdown"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	"gitlab.kilic.dev/devops/pipes/internal/slack"
 )
 
@@ -31,10 +32,6 @@ var _ = Describe("Plan report", func() {
 	)
 
 	BeforeEach(func() {
-		// the color of a heading splits its words apart in the log.
-		GinkgoT().Setenv("NO_COLOR", "1")
-		GinkgoT().Setenv("CLICOLOR_FORCE", "")
-
 		logged = &bytes.Buffer{}
 		cwd = tests.TempDir()
 		summary = filepath.Join(cwd, "summary.json")
@@ -43,28 +40,28 @@ var _ = Describe("Plan report", func() {
 	})
 
 	// a pipeline of the default branch that is told what to report by each spec.
-	source := func(log bool, output string) terraform.Source {
-		return terraform.Source{
-			Read: func(_ context.Context, _ *Task) (terraform.Report, error) {
+	source := func(log bool, output string) iac.Source {
+		return iac.Source{
+			Read: func(_ context.Context, _ *Task) (iac.Report, error) {
 				reads++
 
-				return terraform.Report{
+				return iac.Report{
 					Title:   "Example report",
-					Actions: []terraform.Action{{Action: "create", Resources: []terraform.Resource{{Name: "example"}}}},
+					Actions: []iac.Action{{Action: "create", Resources: []iac.Resource{{Name: "example"}}}},
 				}, nil
 			},
-			Summary:       terraform.Summarize,
+			Summary:       iac.Summarize,
 			SummaryOutput: output,
 			PlanOutput:    "plan.json",
 			Cwd:           cwd,
-			Log:           terraform.LogConfig{Enabled: log},
+			Log:           iac.LogConfig{Enabled: log, Markdown: markdown.Config{NoColor: "1"}},
 			MergeRequest: gitlab.MergeRequestReportConfig{
 				Token:         "fixture",
 				ProjectId:     "group/project",
 				Branch:        "main",
 				DefaultBranch: "main",
 			},
-			Metadata: terraform.Metadata{PipelineId: "42", CommitSha: "abc"},
+			Metadata: iac.Metadata{PipelineId: "42", CommitSha: "abc"},
 			GitLabAdapter: func(_ gitlab.MergeRequestReportConfig) (gitlab.ReportAdapter, error) {
 				clients++
 
@@ -86,10 +83,10 @@ var _ = Describe("Plan report", func() {
 		return NewTaskList(app)
 	}
 
-	report := func(src terraform.Source, destinations ...terraform.Destination) error {
-		reporting := terraform.NewReporting(src, destinations...)
+	report := func(src iac.Source, destinations ...iac.Destination) error {
+		reporting := iac.NewReporting(src, destinations...)
 
-		return terraform.ReportTask(tasks(), &reporting).Run(context.Background())
+		return iac.ReportTask(tasks(), &reporting).Run(context.Background())
 	}
 
 	DescribeTable(
@@ -116,14 +113,14 @@ var _ = Describe("Plan report", func() {
 	)
 
 	It("shows the source branch and parent path in the job log without changing the shared plan", func() {
-		GinkgoT().Setenv("CI_MERGE_REQUEST_SOURCE_BRANCH_NAME", "fix/branch-rules")
 		src := source(true, "")
+		src.MergeRequest.SourceBranch = "fix/branch-rules"
 		src.MergeRequest.Branch = ""
 		src.MergeRequest.MergeRequestIid = 5
-		parents := []terraform.Parent{{Key: "urn:pulumi:prod::infra::kilic:gitlab:Project::pipes", Name: "kilic:gitlab:Project/pipes"}}
-		src.Read = func(_ context.Context, _ *Task) (terraform.Report, error) {
-			return terraform.Report{Title: "Pulumi preview report", Actions: []terraform.Action{{
-				Action: "create", Resources: []terraform.Resource{{
+		parents := []iac.Parent{{Key: "urn:pulumi:prod::infra::kilic:gitlab:Project::pipes", Name: "kilic:gitlab:Project/pipes"}}
+		src.Read = func(_ context.Context, _ *Task) (iac.Report, error) {
+			return iac.Report{Title: "Pulumi preview report", Actions: []iac.Action{{
+				Action: "create", Resources: []iac.Resource{{
 					Name:    "gitlab:index:BranchProtection/release",
 					Id:      "urn:pulumi:prod::infra::kilic:gitlab:Project$gitlab:index:BranchProtection::release",
 					Parents: parents,
@@ -177,8 +174,8 @@ var _ = Describe("Plan report", func() {
 	It("tells nobody when the plan cannot be read", func() {
 		told := newRecordedMessages()
 		src := source(true, "summary.json")
-		src.Read = func(_ context.Context, _ *Task) (terraform.Report, error) {
-			return terraform.Report{}, fmt.Errorf("no plan")
+		src.Read = func(_ context.Context, _ *Task) (iac.Report, error) {
+			return iac.Report{}, fmt.Errorf("no plan")
 		}
 
 		Expect(report(src, told)).To(MatchError("no plan"))
@@ -190,11 +187,11 @@ var _ = Describe("Plan report", func() {
 	DescribeTable(
 		"leaves the job log and the summary file out of an apply",
 		func(expected int) {
-			destinations := []terraform.Destination{}
+			destinations := []iac.Destination{}
 			if expected > 0 {
 				destinations = append(destinations, newRecordedMessages())
 			}
-			reporting := terraform.NewReporting(source(true, "summary.json"), destinations...)
+			reporting := iac.NewReporting(source(true, "summary.json"), destinations...)
 
 			Expect(reporting.Apply(context.Background(), tasks().CreateTask("apply"), func(_ context.Context) error {
 				Expect(reads).To(Equal(expected))

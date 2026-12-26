@@ -9,7 +9,7 @@ import (
 	tfjson "github.com/hashicorp/terraform-json"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 )
 
 var _ = Describe("Terraform merge request report", func() {
@@ -22,8 +22,8 @@ var _ = Describe("Terraform merge request report", func() {
 		return data
 	}
 
-	metadata := func() terraform.Metadata {
-		return terraform.Metadata{
+	metadata := func() iac.Metadata {
+		return iac.Metadata{
 			Target:         "production",
 			Cwd:            ".",
 			JobName:        "tf-plan",
@@ -41,7 +41,7 @@ var _ = Describe("Terraform merge request report", func() {
 		})
 	}
 
-	resource := func(report terraform.Report, name string) terraform.Resource {
+	resource := func(report iac.Report, name string) iac.Resource {
 		GinkgoHelper()
 
 		for _, action := range report.Actions {
@@ -54,7 +54,7 @@ var _ = Describe("Terraform merge request report", func() {
 
 		Fail("resource not in report: " + name)
 
-		return terraform.Resource{}
+		return iac.Resource{}
 	}
 
 	It("summarizes resource and output actions", func() {
@@ -108,14 +108,14 @@ var _ = Describe("Terraform merge request report", func() {
 		report, err := parseTerraformShowPlan(readFixture("plan.json"), metadata())
 		Expect(err).NotTo(HaveOccurred())
 
-		create := terraform.ChangeCreate
-		update := terraform.ChangeUpdate
+		create := iac.ChangeCreate
+		update := iac.ChangeUpdate
 
-		Expect(resource(report, "aws_s3_bucket.logs").Changes).To(Equal([]terraform.Change{
+		Expect(resource(report, "aws_s3_bucket.logs").Changes).To(Equal([]iac.Change{
 			{Name: "arn", Action: create, After: "(known after apply)"},
 			{Name: "bucket", Action: create, After: "(sensitive value)"},
-			{Name: "cors_rule", Action: create, Children: []terraform.Change{
-				{Name: "[0]", Action: create, Children: []terraform.Change{
+			{Name: "cors_rule", Action: create, Children: []iac.Change{
+				{Name: "[0]", Action: create, Children: []iac.Change{
 					{Name: "allowed_methods", Action: create, After: `["GET"]`},
 					{Name: "id", Action: create, After: "(known after apply)"},
 					{Name: "max_age_seconds", Action: create, After: "300"},
@@ -124,24 +124,24 @@ var _ = Describe("Terraform merge request report", func() {
 			{Name: "force_destroy", Action: create, After: "false"},
 			{Name: "id", Action: create, After: "(known after apply)"},
 			{Name: "lifecycle_rule", Action: create, After: "[]"},
-			{Name: "tags", Action: create, Children: []terraform.Change{
+			{Name: "tags", Action: create, Children: []iac.Change{
 				{Name: "env", Action: create, After: `"dev"`},
 				{Name: "team", Action: create, After: `"platform"`},
 			}},
 		}))
 
 		// a sensitive value that changes is still a change, only without its values.
-		Expect(resource(report, "aws_instance.web").Changes).To(Equal([]terraform.Change{
+		Expect(resource(report, "aws_instance.web").Changes).To(Equal([]iac.Change{
 			{Name: "instance_type", Action: update, Before: `"t3.micro"`, After: `"t3.small"`},
 			{Name: "user_data", Action: update, Before: "(sensitive value)", After: "(sensitive value)"},
 		}))
 
-		Expect(resource(report, "aws_db_instance.main").Changes).To(Equal([]terraform.Change{
+		Expect(resource(report, "aws_db_instance.main").Changes).To(Equal([]iac.Change{
 			{Name: "engine_version", Action: update, Before: `"15"`, After: `"16"`, Note: "forces replacement"},
 			{Name: "password", Action: update, Before: "(sensitive value)", After: "(sensitive value)"},
 		}))
 
-		Expect(resource(report, "data.aws_caller_identity.current").Changes).To(Equal([]terraform.Change{
+		Expect(resource(report, "data.aws_caller_identity.current").Changes).To(Equal([]iac.Change{
 			{Name: "account_id", Action: create, After: "(sensitive value)"},
 		}))
 
@@ -152,7 +152,7 @@ var _ = Describe("Terraform merge request report", func() {
 		report, err := parseTerraformShowPlan(readFixture("plan.json"), metadata())
 		Expect(err).NotTo(HaveOccurred())
 
-		body, err := terraform.RenderReport(report, terraform.DiffPlan)
+		body, err := iac.RenderReport(report, iac.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(body).To(ContainSubstring("## Terraform plan report"))
@@ -193,14 +193,14 @@ var _ = Describe("Terraform merge request report", func() {
 		report, err := parseTerraformShowPlan(readFixture("plan.json"), metadata())
 		Expect(err).NotTo(HaveOccurred())
 
-		summary := terraform.Summarize(report)
-		Expect(summary).To(Equal(terraform.Summary{
+		summary := iac.Summarize(report)
+		Expect(summary).To(Equal(iac.Summary{
 			Create: 2,
 			Update: 1,
 			Delete: 1,
 		}))
 
-		Expect(terraform.RenderSummary(summary)).To(MatchJSON(`{
+		Expect(iac.RenderSummary(summary)).To(MatchJSON(`{
   "create": 2,
   "update": 1,
   "delete": 1
@@ -210,7 +210,7 @@ var _ = Describe("Terraform merge request report", func() {
 
 	DescribeTable(
 		"classifies every resource operation the plan carries",
-		func(change string, actions []string, detail string, summary terraform.Summary) {
+		func(change string, actions []string, detail string, summary iac.Summary) {
 			report, err := parseTerraformShowPlan([]byte(`{
 				"format_version": "1.2",
 				"resource_changes": [{"address": "aws_instance.web", `+change+`}]
@@ -224,89 +224,89 @@ var _ = Describe("Terraform merge request report", func() {
 
 			Expect(names).To(Equal(actions))
 			Expect(resource(report, "aws_instance.web").Detail).To(Equal(detail))
-			Expect(terraform.Summarize(report)).To(Equal(summary))
+			Expect(iac.Summarize(report)).To(Equal(summary))
 		},
 		Entry("a create", `"change": {"actions": ["create"]}`,
-			[]string{"create"}, "", terraform.Summary{Create: 1}),
+			[]string{"create"}, "", iac.Summary{Create: 1}),
 		Entry("an update", `"change": {"actions": ["update"]}`,
-			[]string{"update"}, "", terraform.Summary{Update: 1, UpdateWithoutPropertyChanges: 1}),
+			[]string{"update"}, "", iac.Summary{Update: 1, UpdateWithoutPropertyChanges: 1}),
 		Entry("a delete", `"change": {"actions": ["delete"]}`,
-			[]string{"delete"}, "", terraform.Summary{Delete: 1}),
+			[]string{"delete"}, "", iac.Summary{Delete: 1}),
 		Entry("a replacement that destroys first", `"change": {"actions": ["delete", "create"]}`,
-			[]string{"replace"}, "destroy before create", terraform.Summary{Create: 1, Delete: 1}),
+			[]string{"replace"}, "destroy before create", iac.Summary{Create: 1, Delete: 1}),
 		Entry("a replacement that creates first", `"change": {"actions": ["create", "delete"]}`,
-			[]string{"replace"}, "create before destroy", terraform.Summary{Create: 1, Delete: 1}),
+			[]string{"replace"}, "create before destroy", iac.Summary{Create: 1, Delete: 1}),
 		Entry("a replacement that forgets the prior object", `"change": {"actions": ["create", "forget"]}`,
-			[]string{"create+forget"}, "", terraform.Summary{Create: 1}),
+			[]string{"create+forget"}, "", iac.Summary{Create: 1}),
 		Entry("a replacement that forgets the prior object first", `"change": {"actions": ["forget", "create"]}`,
-			[]string{"forget+create"}, "", terraform.Summary{Create: 1}),
+			[]string{"forget+create"}, "", iac.Summary{Create: 1}),
 		Entry("an import", `"change": {"actions": ["no-op"], "importing": {"id": "i-123"}}`,
-			[]string{"import"}, "imported from i-123", terraform.Summary{}),
+			[]string{"import"}, "imported from i-123", iac.Summary{}),
 		Entry("an import by identity", `"change": {"actions": ["no-op"], "importing": {"identity": {"id": "i-123"}}}`,
-			[]string{"import"}, `imported by identity {"id": "i-123"}`, terraform.Summary{}),
+			[]string{"import"}, `imported by identity {"id": "i-123"}`, iac.Summary{}),
 		Entry("an import that updates", `"change": {"actions": ["update"], "importing": {"id": "i-123"}}`,
-			[]string{"update"}, "imported from i-123", terraform.Summary{Update: 1, UpdateWithoutPropertyChanges: 1}),
+			[]string{"update"}, "imported from i-123", iac.Summary{Update: 1, UpdateWithoutPropertyChanges: 1}),
 		Entry("a move", `"previous_address": "aws_instance.old", "change": {"actions": ["no-op"]}`,
-			[]string{"move"}, "", terraform.Summary{}),
+			[]string{"move"}, "", iac.Summary{}),
 		Entry("a move that updates", `"previous_address": "aws_instance.old", "change": {"actions": ["update"]}`,
-			[]string{"update"}, "", terraform.Summary{Update: 1, UpdateWithoutPropertyChanges: 1}),
+			[]string{"update"}, "", iac.Summary{Update: 1, UpdateWithoutPropertyChanges: 1}),
 		Entry("a move that replaces", `"previous_address": "aws_instance.old", "change": {"actions": ["delete", "create"]}`,
-			[]string{"replace"}, "destroy before create", terraform.Summary{Create: 1, Delete: 1}),
+			[]string{"replace"}, "destroy before create", iac.Summary{Create: 1, Delete: 1}),
 		Entry("a read", `"change": {"actions": ["read"]}`,
-			[]string{"read"}, "", terraform.Summary{}),
+			[]string{"read"}, "", iac.Summary{}),
 		Entry("a forget", `"change": {"actions": ["forget"]}`,
-			[]string{"forget"}, "", terraform.Summary{}),
+			[]string{"forget"}, "", iac.Summary{}),
 		Entry("a delete of a deposed object", `"deposed": "00000001", "change": {"actions": ["delete"]}`,
-			[]string{"delete"}, "deposed object 00000001", terraform.Summary{Delete: 1}),
+			[]string{"delete"}, "deposed object 00000001", iac.Summary{Delete: 1}),
 		Entry("a replacement of a tainted object", `"action_reason": "replace_because_tainted", "change": {"actions": ["create", "delete"]}`,
-			[]string{"replace"}, "create before destroy, tainted", terraform.Summary{Create: 1, Delete: 1}),
+			[]string{"replace"}, "create before destroy, tainted", iac.Summary{Create: 1, Delete: 1}),
 		Entry("a replacement by request", `"action_reason": "replace_by_request", "change": {"actions": ["delete", "create"]}`,
-			[]string{"replace"}, "destroy before create, replaced as requested", terraform.Summary{Create: 1, Delete: 1}),
+			[]string{"replace"}, "destroy before create, replaced as requested", iac.Summary{Create: 1, Delete: 1}),
 		Entry("a replacement by triggers", `"action_reason": "replace_by_triggers", "change": {"actions": ["delete", "create"]}`,
-			[]string{"replace"}, "destroy before create, replaced due to changes in replace_triggered_by", terraform.Summary{Create: 1, Delete: 1}),
+			[]string{"replace"}, "destroy before create, replaced due to changes in replace_triggered_by", iac.Summary{Create: 1, Delete: 1}),
 		Entry("a replacement the provider cannot update in place", `"action_reason": "replace_because_cannot_update", "change": {"actions": ["delete", "create"]}`,
-			[]string{"replace"}, "destroy before create", terraform.Summary{Create: 1, Delete: 1}),
+			[]string{"replace"}, "destroy before create", iac.Summary{Create: 1, Delete: 1}),
 		Entry(
 			"a delete of a resource not in configuration",
 			`"type": "aws_instance", "name": "web", "action_reason": "delete_because_no_resource_config", "change": {"actions": ["delete"]}`,
 			[]string{"delete"},
 			"because aws_instance.web is not in configuration",
-			terraform.Summary{Delete: 1},
+			iac.Summary{Delete: 1},
 		),
 		Entry("a delete of a resource moved out of configuration",
 			`"previous_address": "aws_instance.old", "action_reason": "delete_because_no_move_target", "change": {"actions": ["delete"]}`,
-			[]string{"delete"}, "target is not in configuration", terraform.Summary{Delete: 1}),
+			[]string{"delete"}, "target is not in configuration", iac.Summary{Delete: 1}),
 		Entry("a delete of a module not in configuration", `"module_address": "module.app", "action_reason": "delete_because_no_module", "change": {"actions": ["delete"]}`,
-			[]string{"delete"}, "because module.app is not in configuration", terraform.Summary{Delete: 1}),
+			[]string{"delete"}, "because module.app is not in configuration", iac.Summary{Delete: 1}),
 		Entry("a delete of an instance key from a resource without repetition", `"action_reason": "delete_because_wrong_repetition", "change": {"actions": ["delete"]}`,
-			[]string{"delete"}, "because resource uses count or for_each", terraform.Summary{Delete: 1}),
+			[]string{"delete"}, "because resource uses count or for_each", iac.Summary{Delete: 1}),
 		Entry("a delete of a count index from a resource without count", `"index": 0, "action_reason": "delete_because_wrong_repetition", "change": {"actions": ["delete"]}`,
-			[]string{"delete"}, "because resource does not use count", terraform.Summary{Delete: 1}),
+			[]string{"delete"}, "because resource does not use count", iac.Summary{Delete: 1}),
 		Entry("a delete of a key from a resource without for_each", `"index": "a", "action_reason": "delete_because_wrong_repetition", "change": {"actions": ["delete"]}`,
-			[]string{"delete"}, "because resource does not use for_each", terraform.Summary{Delete: 1}),
+			[]string{"delete"}, "because resource does not use for_each", iac.Summary{Delete: 1}),
 		Entry("a delete of a count index out of range", `"index": 2, "action_reason": "delete_because_count_index", "change": {"actions": ["delete"]}`,
-			[]string{"delete"}, "because index [2] is out of range for count", terraform.Summary{Delete: 1}),
+			[]string{"delete"}, "because index [2] is out of range for count", iac.Summary{Delete: 1}),
 		Entry("a delete of a key not in for_each", `"index": "a", "action_reason": "delete_because_each_key", "change": {"actions": ["delete"]}`,
-			[]string{"delete"}, `because key ["a"] is not in for_each map`, terraform.Summary{Delete: 1}),
+			[]string{"delete"}, `because key ["a"] is not in for_each map`, iac.Summary{Delete: 1}),
 	)
 
 	It("tells a deposed object and the reason for a replacement or a delete apart in the report", func() {
-		report, err := parseTerraformShowPlan(readFixture("plan-reasons.json"), terraform.Metadata{Target: "production", JobName: "tf-plan"})
+		report, err := parseTerraformShowPlan(readFixture("plan-reasons.json"), iac.Metadata{Target: "production", JobName: "tf-plan"})
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(terraform.Summarize(report)).To(Equal(terraform.Summary{Create: 1, Update: 1, Delete: 4}))
+		Expect(iac.Summarize(report)).To(Equal(iac.Summary{Create: 1, Update: 1, Delete: 4}))
 
-		body, err := terraform.RenderReport(report, terraform.DiffUnified)
+		body, err := iac.RenderReport(report, iac.DiffUnified)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(body).To(Equal(string(readFixture("report-reasons.md"))))
 	})
 
 	It("renders a plan without updates that change nothing as it always has", func() {
-		report, err := parseTerraformShowPlan(readFixture("plan.json"), terraform.Metadata{Target: "production", JobName: "tf-plan"})
+		report, err := parseTerraformShowPlan(readFixture("plan.json"), iac.Metadata{Target: "production", JobName: "tf-plan"})
 		Expect(err).NotTo(HaveOccurred())
 
-		body, err := terraform.RenderReport(report, terraform.DiffUnified)
+		body, err := iac.RenderReport(report, iac.DiffUnified)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(body).To(Equal(string(readFixture("report.md"))))
@@ -410,7 +410,7 @@ var _ = Describe("Terraform merge request report", func() {
 		}`), metadata())
 		Expect(err).NotTo(HaveOccurred())
 
-		body, err := terraform.RenderReport(report, terraform.DiffPlan)
+		body, err := iac.RenderReport(report, iac.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(actionRows(body)).To(Equal([]string{
@@ -433,7 +433,7 @@ var _ = Describe("Terraform merge request report", func() {
 			"#### `-/+ replace` without property changes (1)\n\n<details open>\n<summary><code>-/+ replace</code> <code>aws_db_instance.tainted</code>",
 		))
 
-		Expect(terraform.Summarize(report)).To(Equal(terraform.Summary{
+		Expect(iac.Summarize(report)).To(Equal(iac.Summary{
 			Create:                       3,
 			Update:                       2,
 			Delete:                       3,
@@ -456,7 +456,7 @@ var _ = Describe("Terraform merge request report", func() {
 		}`), metadata())
 		Expect(err).NotTo(HaveOccurred())
 
-		body, err := terraform.RenderReport(report, terraform.DiffPlan)
+		body, err := iac.RenderReport(report, iac.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(strings.Count(body, "~ instance_type:")).To(Equal(1))
@@ -464,7 +464,7 @@ var _ = Describe("Terraform merge request report", func() {
 	})
 
 	Describe("attribute diff", func() {
-		update := terraform.ChangeUpdate
+		update := iac.ChangeUpdate
 
 		It("masks a whole subtree that is sensitive on either side", func() {
 			changes := resourceChanges(&tfjson.Change{
@@ -474,7 +474,7 @@ var _ = Describe("Terraform merge request report", func() {
 				BeforeSensitive: map[string]any{},
 			})
 
-			Expect(changes).To(Equal([]terraform.Change{
+			Expect(changes).To(Equal([]iac.Change{
 				{Name: "env", Action: update, Before: `{"A": "1"}`, After: "(sensitive value)"},
 			}))
 		})
@@ -488,7 +488,7 @@ var _ = Describe("Terraform merge request report", func() {
 				AfterSensitive: map[string]any{"token": true},
 			})
 
-			Expect(changes).To(Equal([]terraform.Change{
+			Expect(changes).To(Equal([]iac.Change{
 				{Name: "token", Action: update, Before: `"x"`, After: "(sensitive value)"},
 			}))
 		})
@@ -503,9 +503,9 @@ var _ = Describe("Terraform merge request report", func() {
 				},
 			})
 
-			Expect(changes).To(Equal([]terraform.Change{
+			Expect(changes).To(Equal([]iac.Change{
 				{Name: "ids", Action: update, Before: `["a", "b"]`, After: `["a", (known after apply)]`},
-				{Name: "nested", Action: update, Children: []terraform.Change{
+				{Name: "nested", Action: update, Children: []iac.Change{
 					{Name: "id", Action: update, Before: `"1"`, After: "(known after apply)"},
 				}},
 			}))
@@ -522,15 +522,15 @@ var _ = Describe("Terraform merge request report", func() {
 				AfterUnknown: map[string]any{"metadata": true},
 			})
 
-			Expect(changes).To(Equal([]terraform.Change{
-				{Name: "metadata", Action: update, Children: []terraform.Change{
+			Expect(changes).To(Equal([]iac.Change{
+				{Name: "metadata", Action: update, Children: []iac.Change{
 					{Name: "notes", Action: update, Before: "<<-EOT\n  line one\n  line two\nEOT", After: "(known after apply)"},
 					{Name: "revision", Action: update, Before: "146", After: "(known after apply)"},
-					{Name: "values", Action: update, Note: terraform.JSONEncoded, Children: []terraform.Change{
-						{Name: "cm", Action: update, Children: []terraform.Change{
+					{Name: "values", Action: update, Note: iac.JSONEncoded, Children: []iac.Change{
+						{Name: "cm", Action: update, Children: []iac.Change{
 							{Name: "policy.csv", Action: update, Before: "<<-EOT\n  g, admin\n  p, mcp\nEOT", After: "(known after apply)"},
 						}},
-						{Name: "global", Action: update, Children: []terraform.Change{
+						{Name: "global", Action: update, Children: []iac.Change{
 							{Name: "level", Action: update, Before: `"error"`, After: "(known after apply)"},
 						}},
 					}},
@@ -544,8 +544,8 @@ var _ = Describe("Terraform merge request report", func() {
 				After:  map[string]any{"values": `{"replicas": 3, "url": "a"}`},
 			})
 
-			Expect(changes).To(Equal([]terraform.Change{
-				{Name: "values", Action: update, Note: terraform.JSONEncoded, Children: []terraform.Change{
+			Expect(changes).To(Equal([]iac.Change{
+				{Name: "values", Action: update, Note: iac.JSONEncoded, Children: []iac.Change{
 					{Name: "replicas", Action: update, Before: "2", After: "3"},
 				}},
 			}))
@@ -559,7 +559,7 @@ var _ = Describe("Terraform merge request report", func() {
 				AfterSensitive:  map[string]any{"values": true},
 			})
 
-			Expect(changes).To(Equal([]terraform.Change{
+			Expect(changes).To(Equal([]iac.Change{
 				{Name: "values", Action: update, Before: "(sensitive value)", After: "(sensitive value)"},
 			}))
 		})
@@ -570,7 +570,7 @@ var _ = Describe("Terraform merge request report", func() {
 				After:  map[string]any{"value": map[string]any{"b": float64(2), "a": float64(1)}},
 			})
 
-			Expect(changes).To(Equal([]terraform.Change{
+			Expect(changes).To(Equal([]iac.Change{
 				{Name: "value", Action: update, Before: `"x"`, After: `{"a": 1, "b": 2}`},
 			}))
 		})
@@ -585,10 +585,10 @@ var _ = Describe("Terraform merge request report", func() {
 				ReplacePaths: []any{[]any{"rules", float64(1)}},
 			})
 
-			Expect(changes).To(Equal([]terraform.Change{
-				{Name: "rules", Action: update, Children: []terraform.Change{
-					{Name: "[1]", Action: terraform.ChangeCreate, Note: "forces replacement", Children: []terraform.Change{
-						{Name: "port", Action: terraform.ChangeCreate, After: "443"},
+			Expect(changes).To(Equal([]iac.Change{
+				{Name: "rules", Action: update, Children: []iac.Change{
+					{Name: "[1]", Action: iac.ChangeCreate, Note: "forces replacement", Children: []iac.Change{
+						{Name: "port", Action: iac.ChangeCreate, After: "443"},
 					}},
 				}},
 			}))
@@ -600,9 +600,9 @@ var _ = Describe("Terraform merge request report", func() {
 				BeforeSensitive: map[string]any{"secret": true},
 			})
 
-			Expect(changes).To(Equal([]terraform.Change{
-				{Name: "name", Action: terraform.ChangeDelete, Before: `"x"`},
-				{Name: "secret", Action: terraform.ChangeDelete, Before: "(sensitive value)"},
+			Expect(changes).To(Equal([]iac.Change{
+				{Name: "name", Action: iac.ChangeDelete, Before: `"x"`},
+				{Name: "secret", Action: iac.ChangeDelete, Before: "(sensitive value)"},
 			}))
 		})
 	})

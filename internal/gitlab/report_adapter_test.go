@@ -11,6 +11,24 @@ import (
 )
 
 var _ = Describe("Report adapter", func() {
+	It("finds the named deploy job on a later page", func() {
+		server := ghttp.NewServer()
+		DeferCleanup(server.Close)
+		server.AppendHandlers(
+			ghttp.RespondWithJSONEncoded(http.StatusOK, []clientgitlab.Job{{Name: "plan"}}, http.Header{"X-Next-Page": {"2"}}),
+			ghttp.CombineHandlers(
+				ghttp.VerifyRequest(http.MethodGet, "/api/v4/projects/3/pipelines/42/jobs", "page=2&per_page=100"),
+				ghttp.RespondWithJSONEncoded(http.StatusOK, []clientgitlab.Job{{Name: "deploy", ID: 123}}),
+			),
+		)
+		adapter, err := NewReportAdapter(MergeRequestReportConfig{Token: "fixture", ApiUrl: server.URL() + "/api/v4"})
+		Expect(err).NotTo(HaveOccurred())
+
+		job, err := PipelineJob(context.Background(), adapter, "3", "42", "deploy")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(job).To(HaveField("ID", int64(123)))
+	})
+
 	It("reaches the commit, the pipeline and the notes with the token of the report", func() {
 		server := ghttp.NewServer()
 		DeferCleanup(server.Close)

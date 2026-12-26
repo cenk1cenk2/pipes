@@ -15,7 +15,7 @@ const (
 )
 
 var Flags = CombineFlags(
-	versions.NewEnvironmentFlags(versions.EnvironmentOptions{Destination: &P.Module.TagsFromEnvironment}),
+	versions.NewFlags(versions.Options{Destination: &P.Module.TagsFromEnvironment}),
 	[]cli.Flag{
 		// CategoryModule
 

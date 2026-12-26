@@ -1,4 +1,4 @@
-package terraform
+package iac
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 
 // Reporting is the report of one run: its plan, and the places it is told.
 type Reporting struct {
-	Source
+	*Source
 	destinations []Destination
 }
 
@@ -22,7 +22,7 @@ type Reporting struct {
 // dials nor validates a transport, so a run that ends up reporting nothing needs none.
 func NewReporting(src Source, destinations ...Destination) Reporting {
 	return Reporting{
-		Source: src,
+		Source: &src,
 		destinations: append([]Destination{
 			logDestination{src: &src},
 			summaryDestination{src: &src},
@@ -41,6 +41,12 @@ func (r *Reporting) accepts(kind MessageKind) bool {
 // send hands the message to one destination after the other. A plan stops at the first
 // that fails, while the outcome of an apply is told to every one of them.
 func (r *Reporting) send(ctx context.Context, t *Task, message Message) error {
+	title, err := r.reportTitle(message)
+	if err != nil {
+		return err
+	}
+	message.Title = title
+
 	var errs []error
 	for _, destination := range r.destinations {
 		if !destination.Accepts(message.Kind) {

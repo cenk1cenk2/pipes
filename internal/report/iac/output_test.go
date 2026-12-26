@@ -1,4 +1,4 @@
-package terraform_test
+package iac_test
 
 import (
 	"context"
@@ -13,10 +13,10 @@ import (
 	clientgitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	"gitlab.kilic.dev/devops/pipes/internal/slack"
+	mockiac "gitlab.kilic.dev/devops/pipes/internal/test/mocks/iac"
 	mockslack "gitlab.kilic.dev/devops/pipes/internal/test/mocks/slack"
-	mockterraform "gitlab.kilic.dev/devops/pipes/internal/test/mocks/terraform"
 	"gitlab.kilic.dev/devops/pipes/tests/fixtures"
 )
 
@@ -48,18 +48,18 @@ func newSlackMessages(thread string) *slackMessages {
 // a destination that accepts every message and records what it is told through the
 // generated mock.
 type recordedMessages struct {
-	*mockterraform.MockDestination
+	*mockiac.MockDestination
 
-	messages []terraform.Message
+	messages []iac.Message
 }
 
 func newRecordedMessages() *recordedMessages {
-	f := &recordedMessages{MockDestination: mockterraform.NewMockDestination(GinkgoT())}
+	f := &recordedMessages{MockDestination: mockiac.NewMockDestination(GinkgoT())}
 
 	f.EXPECT().Accepts(mock.Anything).Return(true).Maybe()
 	f.EXPECT().
 		Send(mock.Anything, mock.Anything, mock.Anything).
-		RunAndReturn(func(_ context.Context, _ *Task, message terraform.Message) error {
+		RunAndReturn(func(_ context.Context, _ *Task, message iac.Message) error {
 			f.messages = append(f.messages, message)
 
 			return nil
@@ -89,24 +89,24 @@ var _ = Describe("Report destinations", func() {
 		reads, gitLabClients, slackClients = 0, 0, 0
 	})
 
-	source := func(merge gitlab.MergeRequestReportConfig, config slack.Config) terraform.Source {
-		return terraform.Source{
-			Read: func(_ context.Context, _ *Task) (terraform.Report, error) {
+	source := func(merge gitlab.MergeRequestReportConfig, config slack.Config) iac.Source {
+		return iac.Source{
+			Read: func(_ context.Context, _ *Task) (iac.Report, error) {
 				reads++
 
-				return terraform.Report{
+				return iac.Report{
 					Title:    "Pulumi preview report",
-					Metadata: terraform.Metadata{PlanTime: "2026-05-31T14:00:00+02:00"},
-					Actions: []terraform.Action{
-						{Action: "create", Resources: []terraform.Resource{
+					Metadata: iac.Metadata{PlanTime: "2026-05-31T14:00:00+02:00"},
+					Actions: []iac.Action{
+						{Action: "create", Resources: []iac.Resource{
 							{Name: "team/<!channel> (kilic:gitlab:Project/project-7)", Id: "urn:component", Component: true},
 							{
 								Name:    "gitlab:index/projectHook:ProjectHook/hook",
 								Id:      "urn:hook",
-								Changes: []terraform.Change{{Name: "token", Action: terraform.ChangeCreate, After: "[secret]"}},
+								Changes: []iac.Change{{Name: "token", Action: iac.ChangeCreate, After: "[secret]"}},
 							},
 						}},
-						{Action: "delete", Resources: []terraform.Resource{{Name: "gitlab:index/project:Project/legacy", Id: "urn:legacy"}}},
+						{Action: "delete", Resources: []iac.Resource{{Name: "gitlab:index/project:Project/legacy", Id: "urn:legacy"}}},
 					},
 				}, nil
 			},
@@ -123,7 +123,7 @@ var _ = Describe("Report destinations", func() {
 				return posted, nil
 			},
 			Discriminators: func() []string { return []string{"production"} },
-			Metadata: terraform.Metadata{
+			Metadata: iac.Metadata{
 				CommitSha:  "abc",
 				Target:     "production",
 				PipelineId: "42",
@@ -133,10 +133,10 @@ var _ = Describe("Report destinations", func() {
 		}
 	}
 
-	report := func(src terraform.Source, destinations ...terraform.Destination) error {
-		reporting := terraform.NewReporting(src, destinations...)
+	report := func(src iac.Source, destinations ...iac.Destination) error {
+		reporting := iac.NewReporting(src, destinations...)
 
-		return terraform.ReportTask(NewTaskList(tests.NewPlumber().Plumber), &reporting).Run(context.Background())
+		return iac.ReportTask(NewTaskList(tests.NewPlumber().Plumber), &reporting).Run(context.Background())
 	}
 
 	DescribeTable(
@@ -182,13 +182,13 @@ var _ = Describe("Report destinations", func() {
 
 	DescribeTable(
 		"tells Slack what the plan amounts to",
-		func(action terraform.Action, expected slack.Message) {
+		func(action iac.Action, expected slack.Message) {
 			src := source(branch, bot)
-			src.Metadata = terraform.Metadata{CommitSha: "abc"}
-			src.Read = func(_ context.Context, _ *Task) (terraform.Report, error) {
-				return terraform.Report{
-					Metadata: terraform.Metadata{PlanTime: "2026-05-31T12:00:00Z"},
-					Actions:  []terraform.Action{action},
+			src.Metadata = iac.Metadata{CommitSha: "abc"}
+			src.Read = func(_ context.Context, _ *Task) (iac.Report, error) {
+				return iac.Report{
+					Metadata: iac.Metadata{PlanTime: "2026-05-31T12:00:00Z"},
+					Actions:  []iac.Action{action},
 				}, nil
 			}
 			expected.Title = "Plan · group/project"
@@ -197,18 +197,18 @@ var _ = Describe("Report destinations", func() {
 			Expect(report(src)).To(Succeed())
 			Expect(posted.messages).To(Equal([]slack.Message{expected}))
 		},
-		Entry("no changes", terraform.Action{}, slack.Message{Note: "No changes."}),
-		Entry("outputs alone", terraform.Action{Action: "update", Outputs: []terraform.Output{{Name: "private"}}}, slack.Message{Note: "Only outputs changed."}),
-		Entry("an import", terraform.Action{Action: "import", Resources: []terraform.Resource{{Name: "bucket"}}},
+		Entry("no changes", iac.Action{}, slack.Message{Note: "No changes."}),
+		Entry("outputs alone", iac.Action{Action: "update", Outputs: []iac.Output{{Name: "private"}}}, slack.Message{Note: "Only outputs changed."}),
+		Entry("an import", iac.Action{Action: "import", Resources: []iac.Resource{{Name: "bucket"}}},
 			slack.Message{Resources: "import: 1", Changes: []slack.ChangeGroup{{Action: "import", Names: []string{"bucket"}}}}),
 		Entry(
 			"an imported update without the import ID",
-			terraform.Action{Action: "update", Resources: []terraform.Resource{{Name: "bucket", Imported: true, Detail: "imported from private-id"}}},
+			iac.Action{Action: "update", Resources: []iac.Resource{{Name: "bucket", Imported: true, Detail: "imported from private-id"}}},
 			slack.Message{Resources: "update: 1", Changes: []slack.ChangeGroup{{Action: "update", Names: []string{"bucket (import)"}}}},
 		),
 		Entry(
 			"a moved replacement",
-			terraform.Action{Action: "replace", Resources: []terraform.Resource{{Name: "bucket", PreviousName: "old", ReplacementOrder: "destroy before create"}}},
+			iac.Action{Action: "replace", Resources: []iac.Resource{{Name: "bucket", PreviousName: "old", ReplacementOrder: "destroy before create"}}},
 			slack.Message{
 				Resources:   "replace: 1",
 				Destructive: true,
@@ -217,12 +217,12 @@ var _ = Describe("Report destinations", func() {
 		),
 		Entry(
 			"a replacement",
-			terraform.Action{Action: "replace", Resources: []terraform.Resource{{Name: "private"}}},
+			iac.Action{Action: "replace", Resources: []iac.Resource{{Name: "private"}}},
 			slack.Message{Resources: "replace: 1", Destructive: true, Changes: []slack.ChangeGroup{{Action: "replace", Names: []string{"private"}}}},
 		),
-		Entry("a delete that keeps the resource", terraform.Action{Action: "delete", Resources: []terraform.Resource{{Name: "logs", Retained: true}}},
+		Entry("a delete that keeps the resource", iac.Action{Action: "delete", Resources: []iac.Resource{{Name: "logs", Retained: true}}},
 			slack.Message{Resources: "delete: 1", Changes: []slack.ChangeGroup{{Action: "delete", Names: []string{"logs (retained)"}}}}),
-		Entry("a component deleted alone", terraform.Action{Action: "delete", Resources: []terraform.Resource{{Component: true}}}, slack.Message{Components: "delete: 1"}),
+		Entry("a component deleted alone", iac.Action{Action: "delete", Resources: []iac.Resource{{Component: true}}}, slack.Message{Components: "delete: 1"}),
 	)
 
 	It("links the pipeline once the job has no URL", func() {
@@ -268,7 +268,7 @@ var _ = Describe("Report destinations", func() {
 			Expect(client.bodies[3]).NotTo(ContainSubstring("Deploy results"))
 			Expect(client.bodies[3]).To(HaveSuffix("<!-- gitlab-pipes:mr-report:preview:production -->"))
 			Expect(slackClients).To(BeZero())
-			Expect(extra.messages).To(ConsistOf(HaveField("Kind", terraform.PlanMessage)))
+			Expect(extra.messages).To(ConsistOf(HaveField("Kind", iac.PlanMessage)))
 		},
 		Entry("without Slack", slack.Config{}),
 		Entry("with a webhook", webhook),
@@ -312,7 +312,7 @@ var _ = Describe("Report destinations", func() {
 			Expect(client.listings).To(BeZero())
 			Expect(client.bodies).To(BeEmpty())
 			Expect(slackClients).To(BeZero())
-			Expect(extra.messages).To(ConsistOf(HaveField("Kind", terraform.DeployPlanMessage)))
+			Expect(extra.messages).To(ConsistOf(HaveField("Kind", iac.DeployPlanMessage)))
 		},
 		Entry("direct push", func() { client.merged = nil }),
 		Entry("another merge target", func() { client.merged[0].TargetBranch = "release" }),
@@ -325,7 +325,7 @@ var _ = Describe("Report destinations", func() {
 		Expect(report(source(branch, slack.Config{}), extra)).To(Succeed())
 
 		Expect(gitLabClients).To(BeZero())
-		Expect(extra.messages).To(ConsistOf(HaveField("Kind", terraform.DeployPlanMessage)))
+		Expect(extra.messages).To(ConsistOf(HaveField("Kind", iac.DeployPlanMessage)))
 	})
 
 	It("posts one Slack summary alongside the plan on every merged merge request", func() {
@@ -356,7 +356,7 @@ var _ = Describe("Report destinations", func() {
 
 	DescribeTable(
 		"fails the plan and stops at the destination that fails",
-		func(change func(*terraform.Source)) {
+		func(change func(*iac.Source)) {
 			extra := newRecordedMessages()
 			src := source(branch, bot)
 			change(&src)
@@ -364,18 +364,18 @@ var _ = Describe("Report destinations", func() {
 			Expect(report(src, extra)).To(MatchError(ContainSubstring("is down")))
 			Expect(extra.messages).To(BeEmpty())
 		},
-		Entry("the client", func(src *terraform.Source) {
+		Entry("the client", func(src *iac.Source) {
 			src.GitLabAdapter = func(_ gitlab.MergeRequestReportConfig) (gitlab.ReportAdapter, error) {
 				return nil, fmt.Errorf("gitlab is down")
 			}
 		}),
-		Entry("the lookup", func(_ *terraform.Source) { client.err = fmt.Errorf("gitlab is down") }),
-		Entry("the post", func(_ *terraform.Source) { posted.err = fmt.Errorf("slack is down") }),
+		Entry("the lookup", func(_ *iac.Source) { client.err = fmt.Errorf("gitlab is down") }),
+		Entry("the post", func(_ *iac.Source) { posted.err = fmt.Errorf("slack is down") }),
 	)
 
 	It("tells the other destinations of an apply but not Slack when the plan left nothing to reply under", func() {
 		extra := newRecordedMessages()
-		reporting := terraform.NewReporting(source(branch, bot), extra)
+		reporting := iac.NewReporting(source(branch, bot), extra)
 		var ended time.Time
 
 		Expect(reporting.Apply(context.Background(), fixtures.Task("apply"), func(_ context.Context) error {
@@ -387,7 +387,7 @@ var _ = Describe("Report destinations", func() {
 		Expect(gitLabClients).To(BeZero())
 		Expect(slackClients).To(BeZero())
 		Expect(extra.messages).To(ConsistOf(And(
-			HaveField("Kind", terraform.ApplyMessage),
+			HaveField("Kind", iac.ApplyMessage),
 			HaveField("Failed", true),
 			HaveField("Finished", BeTemporally(">=", ended)),
 		)))

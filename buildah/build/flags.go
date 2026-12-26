@@ -16,18 +16,13 @@ const (
 	CategoryContainerImage    = "Container Image"
 	CategoryContainerFile     = "Containerfile"
 	CategoryContainerManifest = "Container Manifest"
-
-	DefaultTagAsLatest  = `[ "^tags/v?\\d+.\\d+.\\d+$" ]`
-	DefaultSanitizeTags = `[
-    { "match": "([^/]*)/(.*)", "template": "{{ index $ 1 | upper }}_{{ index $ 2 }}" }
-]`
 )
 
 //revive:disable:line-length-limit
 
 var Flags = CombineFlags(
 	git.NewFlags(git.Options{Destination: &P.Git}),
-	versions.NewEnvironmentFlags(versions.EnvironmentOptions{Destination: &P.Image.TagsFromEnvironment}),
+	versions.NewFlags(versions.Options{Destination: &P.Image.TagsFromEnvironment}),
 	buildahmanifest.NewPublishedFlags(buildahmanifest.PublishedOptions{Destination: &P.Manifest.PublishedPrefix}),
 	[]cli.Flag{
 
@@ -101,7 +96,7 @@ Template is interpolated with the given matches in the regular expression.
 format(yaml([]struct{ match: RegExp, template: Template(match) }))
 `),
 			Required: false,
-			Value:    DefaultSanitizeTags,
+			Value:    versions.DefaultSanitize,
 		}),
 
 		flags.YAMLFlag(&P.Image.TagAsLatest, &cli.StringFlag{
@@ -118,7 +113,7 @@ Use either "heads/" for narrowing the search to branches or "tags/" for narrowin
 format(yaml([]RegExp))
 `),
 			Required: false,
-			Value:    DefaultTagAsLatest,
+			Value:    `[ "^tags/v?\\d+.\\d+.\\d+$" ]`,
 		}),
 
 		&cli.BoolFlag{

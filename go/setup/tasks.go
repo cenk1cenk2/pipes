@@ -111,7 +111,7 @@ func modules(tl *TaskList) *Task {
 				ShouldRunAfter(func(_ context.Context, c *Command) error {
 					C.Modules = nil
 
-					for _, module := range strings.Split(output, "\n") {
+					for module := range strings.SplitSeq(output, "\n") {
 						if module := strings.TrimSpace(module); module != "" {
 							C.Modules = append(C.Modules, module)
 						}

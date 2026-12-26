@@ -1,4 +1,4 @@
-package terraform_test
+package iac_test
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 	clientgitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	"gitlab.kilic.dev/devops/pipes/internal/slack"
 	"gitlab.kilic.dev/devops/pipes/tests/fixtures"
 )
@@ -70,10 +70,10 @@ var _ = Describe("Child pipeline report", func() {
 			Maybe()
 	})
 
-	source := func(job string) terraform.Source {
-		return terraform.Source{
-			Read: func(_ context.Context, _ *Task) (terraform.Report, error) {
-				return terraform.Report{Actions: []terraform.Action{{Action: "create", Resources: []terraform.Resource{{Name: "planned"}}}}}, nil
+	source := func(job string) iac.Source {
+		return iac.Source{
+			Read: func(_ context.Context, _ *Task) (iac.Report, error) {
+				return iac.Report{Actions: []iac.Action{{Action: "create", Resources: []iac.Resource{{Name: "planned"}}}}}, nil
 			},
 			PlanOutput: "plan.json",
 			Cwd:        cwd,
@@ -87,21 +87,21 @@ var _ = Describe("Child pipeline report", func() {
 			GitLabAdapter:  func(_ gitlab.MergeRequestReportConfig) (gitlab.ReportAdapter, error) { return client, nil },
 			SlackAdapter:   func(_ slack.Config) (slack.Adapter, error) { return posted, nil },
 			Discriminators: func() []string { return []string{"production"} },
-			Labels:         terraform.Labels{Apply: "Pulumi up"},
-			Metadata:       terraform.Metadata{Target: "production", JobName: job, PipelineId: "42", CommitSha: "abc"},
+			Labels:         iac.Labels{Apply: "Pulumi up"},
+			Metadata:       iac.Metadata{Target: "production", JobName: job, PipelineId: "42", CommitSha: "abc"},
 		}
 	}
 
-	plan := func(src terraform.Source) error {
-		reporting := terraform.NewReporting(src)
+	plan := func(src iac.Source) error {
+		reporting := iac.NewReporting(src)
 
-		return terraform.ReportTask(NewTaskList(tests.NewPlumber().Plumber), &reporting).Run(context.Background())
+		return iac.ReportTask(NewTaskList(tests.NewPlumber().Plumber), &reporting).Run(context.Background())
 	}
 
 	apply := func() {
 		GinkgoHelper()
 		posted.messages, listed, client.replies = nil, nil, nil
-		reporting := terraform.NewReporting(source("deploy"))
+		reporting := iac.NewReporting(source("deploy"))
 
 		Expect(reporting.Apply(context.Background(), fixtures.Task("apply"), func(_ context.Context) error { return nil })).To(Succeed())
 	}
@@ -122,7 +122,7 @@ var _ = Describe("Child pipeline report", func() {
 
 	DescribeTable(
 		"keeps the plan in GitLab and its handoff when GitLab does not confirm the parent",
-		func(change func(src *terraform.Source)) {
+		func(change func(src *iac.Source)) {
 			src := source("plan")
 			change(&src)
 
@@ -140,27 +140,27 @@ var _ = Describe("Child pipeline report", func() {
 			Expect(posted.messages).To(BeEmpty())
 			Expect(client.replies).To(HaveLen(1))
 		},
-		Entry("a scheduled parent", func(_ *terraform.Source) { trigger.Pipeline.Source = "schedule" }),
-		Entry("a parent run from the web", func(_ *terraform.Source) { trigger.Pipeline.Source = "web" }),
-		Entry("a merge request parent", func(_ *terraform.Source) { trigger.Pipeline.Source = "merge_request_event" }),
-		Entry("a parent that is a child itself", func(_ *terraform.Source) { trigger.Pipeline.Source = "parent_pipeline" }),
-		Entry("a parent of another branch", func(_ *terraform.Source) { trigger.Pipeline.Ref = "feature" }),
-		Entry("a parent of another commit", func(_ *terraform.Source) { trigger.Pipeline.SHA = "def" }),
-		Entry("another parent", func(_ *terraform.Source) { trigger.Pipeline.ID = 40 }),
-		Entry("a trigger job of a tag", func(_ *terraform.Source) { trigger.Tag = true }),
-		Entry("a child of another project", func(_ *terraform.Source) { trigger.DownstreamPipeline.ProjectID = 8 }),
-		Entry("another child", func(_ *terraform.Source) { trigger.DownstreamPipeline.ID = 43 }),
-		Entry("a multi-project downstream", func(_ *terraform.Source) { trigger.DownstreamPipeline.Source = "pipeline" }),
-		Entry("a child of another commit", func(_ *terraform.Source) { trigger.DownstreamPipeline.SHA = "def" }),
-		Entry("a child of another branch", func(_ *terraform.Source) { trigger.DownstreamPipeline.Ref = "feature" }),
-		Entry("a parent that started no child", func(_ *terraform.Source) { pages = nil }),
-		Entry("a parent named as its own child", func(src *terraform.Source) { src.Slack.ParentPipelineId = "42" }),
-		Entry("a parent id that is not a number", func(src *terraform.Source) { src.Slack.ParentPipelineId = "41; drop" }),
+		Entry("a scheduled parent", func(_ *iac.Source) { trigger.Pipeline.Source = "schedule" }),
+		Entry("a parent run from the web", func(_ *iac.Source) { trigger.Pipeline.Source = "web" }),
+		Entry("a merge request parent", func(_ *iac.Source) { trigger.Pipeline.Source = "merge_request_event" }),
+		Entry("a parent that is a child itself", func(_ *iac.Source) { trigger.Pipeline.Source = "parent_pipeline" }),
+		Entry("a parent of another branch", func(_ *iac.Source) { trigger.Pipeline.Ref = "feature" }),
+		Entry("a parent of another commit", func(_ *iac.Source) { trigger.Pipeline.SHA = "def" }),
+		Entry("another parent", func(_ *iac.Source) { trigger.Pipeline.ID = 40 }),
+		Entry("a trigger job of a tag", func(_ *iac.Source) { trigger.Tag = true }),
+		Entry("a child of another project", func(_ *iac.Source) { trigger.DownstreamPipeline.ProjectID = 8 }),
+		Entry("another child", func(_ *iac.Source) { trigger.DownstreamPipeline.ID = 43 }),
+		Entry("a multi-project downstream", func(_ *iac.Source) { trigger.DownstreamPipeline.Source = "pipeline" }),
+		Entry("a child of another commit", func(_ *iac.Source) { trigger.DownstreamPipeline.SHA = "def" }),
+		Entry("a child of another branch", func(_ *iac.Source) { trigger.DownstreamPipeline.Ref = "feature" }),
+		Entry("a parent that started no child", func(_ *iac.Source) { pages = nil }),
+		Entry("a parent named as its own child", func(src *iac.Source) { src.Slack.ParentPipelineId = "42" }),
+		Entry("a parent id that is not a number", func(src *iac.Source) { src.Slack.ParentPipelineId = "41; drop" }),
 	)
 
 	DescribeTable(
 		"never asks for the lineage of a child that is not told of",
-		func(change func(src *terraform.Source)) {
+		func(change func(src *iac.Source)) {
 			src := source("plan")
 			change(&src)
 
@@ -169,11 +169,11 @@ var _ = Describe("Child pipeline report", func() {
 			Expect(posted.messages).To(BeEmpty())
 			Expect(listed).To(BeEmpty())
 		},
-		Entry("a direct push", func(_ *terraform.Source) { client.merged = nil }),
-		Entry("a child without its parent", func(src *terraform.Source) { src.Slack.ParentPipelineId = "" }),
-		Entry("a child without its own pipeline", func(src *terraform.Source) { src.Metadata.PipelineId = "" }),
-		Entry("an unprotected branch", func(src *terraform.Source) { src.Slack.RefProtected = false }),
-		Entry("a scheduled pipeline that names a parent", func(src *terraform.Source) { src.Slack.PipelineSource = "schedule" }),
+		Entry("a direct push", func(_ *iac.Source) { client.merged = nil }),
+		Entry("a child without its parent", func(src *iac.Source) { src.Slack.ParentPipelineId = "" }),
+		Entry("a child without its own pipeline", func(src *iac.Source) { src.Metadata.PipelineId = "" }),
+		Entry("an unprotected branch", func(src *iac.Source) { src.Slack.RefProtected = false }),
+		Entry("a scheduled pipeline that names a parent", func(src *iac.Source) { src.Slack.PipelineSource = "schedule" }),
 	)
 
 	It("posts for a push pipeline without asking for a parent", func() {

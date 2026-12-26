@@ -1,8 +1,6 @@
 package gitlab
 
 import (
-	"fmt"
-
 	clientgitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
 
@@ -42,32 +40,10 @@ type MergeRequestsAdapter interface {
 	CommitsAdapter
 }
 
-type mergeRequests struct {
-	clientgitlab.MergeRequestsServiceInterface
-	clientgitlab.NotesServiceInterface
-	clientgitlab.UsersServiceInterface
-	clientgitlab.CommitsServiceInterface
-}
-
-var _ MergeRequestsAdapter = (*mergeRequests)(nil)
-
 // Dials only when a merge request is actually going to be written, so a pipe that
 // never reaches the publish task never needs a token that parses.
 type MergeRequestsFactory func(config MergeRequestConfig) (MergeRequestsAdapter, error)
 
 func NewMergeRequests(config MergeRequestConfig) (MergeRequestsAdapter, error) {
-	client, err := clientgitlab.NewClient(
-		config.Token,
-		clientgitlab.WithBaseURL(config.ApiUrl),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("create GitLab client: %w", err)
-	}
-
-	return &mergeRequests{
-		MergeRequestsServiceInterface: client.MergeRequests,
-		NotesServiceInterface:         client.Notes,
-		UsersServiceInterface:         client.Users,
-		CommitsServiceInterface:       client.Commits,
-	}, nil
+	return newClient(config.Token, config.ApiUrl)
 }

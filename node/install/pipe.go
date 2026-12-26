@@ -12,6 +12,8 @@ type (
 		UseLockFile bool
 		Args        string
 		Cache       bool
+		// CorepackHome is where corepack keeps its versions, empty when the job sets none.
+		CorepackHome string
 	}
 
 	Pipe struct {

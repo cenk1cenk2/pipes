@@ -8,7 +8,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 )
 
 func rendered() string {
@@ -34,7 +34,7 @@ var _ = Describe("Report", func() {
 		*P = Pipe{
 			Target: Target{Project: "group/project", Branch: "main"},
 			Patch:  "git-sync.patch",
-			ReportMetadata: terraform.Metadata{
+			ReportMetadata: iac.Metadata{
 				JobName:        "generate",
 				JobUrl:         "https://gitlab.test/group/project/-/jobs/1",
 				PipelineId:     "2",

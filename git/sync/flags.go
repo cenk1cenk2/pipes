@@ -7,6 +7,7 @@ import (
 	"gitlab.kilic.dev/devops/pipes/internal/flags"
 	"gitlab.kilic.dev/devops/pipes/internal/git"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
+	"gitlab.kilic.dev/devops/pipes/internal/markdown"
 )
 
 const (
@@ -298,4 +299,5 @@ var Flags = CombineFlags(
 	git.NewFlags(git.Options{Destination: &P.Refs}),
 	gitlab.NewFlags(gitlab.Options{Destination: &P.MergeRequestReport}),
 	ci.NewFlags(ci.Options{Destination: &P.ReportMetadata}),
+	markdown.NewFlags(markdown.Options{Destination: &P.Markdown}),
 )

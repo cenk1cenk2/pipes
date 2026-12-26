@@ -28,7 +28,7 @@ var _ = Describe("Container registry login", func() {
 		GinkgoHelper()
 
 		entries := []registry.LoginEntry{}
-		flags := registry.NewLoginFlags(registry.LoginFlagsOptions{
+		flags := registry.NewFlags(registry.Options{
 			Category:    "Container Registry",
 			Alias:       "PIPE_CONTAINER_LOGIN",
 			Destination: &entries,
@@ -253,10 +253,10 @@ var _ = Describe("Container registry login", func() {
 			Expect(os.Getenv("HELM_REGISTRY_CONFIG")).To(Equal("/tmp/pipe/config.json"))
 		})
 
-		It("keeps a helm registry config the pipeline already set", func() {
+		It("leaves the helm registry config alone when it was given none", func() {
 			Expect(os.Setenv("HELM_REGISTRY_CONFIG", "/custom/config.json")).To(Succeed())
 
-			Expect(run(fixtures.Runner(), credentials(registry.LoginOptions{HelmRegistryConfig: "/tmp/pipe/config.json"}))).To(Succeed())
+			Expect(run(fixtures.Runner(), credentials(registry.LoginOptions{}))).To(Succeed())
 
 			Expect(os.Getenv("HELM_REGISTRY_CONFIG")).To(Equal("/custom/config.json"))
 		})

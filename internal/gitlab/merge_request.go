@@ -33,6 +33,19 @@ func (r MergeRequestResult) Action() string {
 	return "updated"
 }
 
+// MergeRequestPublisher keeps the one merge request open from the source onto the target
+// branch of its configuration.
+type MergeRequestPublisher struct {
+	client MergeRequestsAdapter
+	config MergeRequestConfig
+}
+
+func NewMergeRequestPublisher(client MergeRequestsAdapter, config MergeRequestConfig) MergeRequestPublisher {
+	return MergeRequestPublisher{client: client, config: config}
+}
+
+// Upsert updates the open merge request, or creates it when there is none.
+//
 // GitLab allows a single open merge request per source and target branch pair, so
 // the pair alone identifies the merge request to update. A merged or closed one is
 // never listed and gets a fresh merge request instead of an update. An update
@@ -40,28 +53,23 @@ func (r MergeRequestResult) Action() string {
 //
 // Configured assignees and reviewers replace whatever the merge request has on every
 // run, while an empty list leaves them as they are.
-func UpsertMergeRequest(
-	ctx context.Context,
-	mergeRequests MergeRequestsAdapter,
-	config MergeRequestConfig,
-	description string,
-) (*MergeRequestResult, error) {
-	assignees, err := resolveUsers(ctx, mergeRequests, config.Assignees)
+func (p MergeRequestPublisher) Upsert(ctx context.Context, description string) (*MergeRequestResult, error) {
+	assignees, err := resolveUsers(ctx, p.client, p.config.Assignees)
 	if err != nil {
 		return nil, err
 	}
 
-	reviewers, err := resolveUsers(ctx, mergeRequests, config.Reviewers)
+	reviewers, err := resolveUsers(ctx, p.client, p.config.Reviewers)
 	if err != nil {
 		return nil, err
 	}
 
-	existing, _, err := mergeRequests.ListProjectMergeRequests(
-		config.ProjectId,
+	existing, _, err := p.client.ListProjectMergeRequests(
+		p.config.ProjectId,
 		&clientgitlab.ListProjectMergeRequestsOptions{
 			State:        new("opened"),
-			SourceBranch: new(config.SourceBranch),
-			TargetBranch: new(config.TargetBranch),
+			SourceBranch: new(p.config.SourceBranch),
+			TargetBranch: new(p.config.TargetBranch),
 		},
 		clientgitlab.WithContext(ctx),
 	)
@@ -70,11 +78,11 @@ func UpsertMergeRequest(
 	}
 
 	if len(existing) > 0 {
-		updated, _, err := mergeRequests.UpdateMergeRequest(
-			config.ProjectId,
+		updated, _, err := p.client.UpdateMergeRequest(
+			p.config.ProjectId,
 			existing[0].IID,
 			&clientgitlab.UpdateMergeRequestOptions{
-				Title:       new(config.Title),
+				Title:       new(p.config.Title),
 				Description: new(description),
 				AssigneeIDs: assignees,
 				ReviewerIDs: reviewers,
@@ -91,13 +99,13 @@ func UpsertMergeRequest(
 		}, nil
 	}
 
-	created, _, err := mergeRequests.CreateMergeRequest(
-		config.ProjectId,
+	created, _, err := p.client.CreateMergeRequest(
+		p.config.ProjectId,
 		&clientgitlab.CreateMergeRequestOptions{
-			Title:        new(config.Title),
+			Title:        new(p.config.Title),
 			Description:  new(description),
-			SourceBranch: new(config.SourceBranch),
-			TargetBranch: new(config.TargetBranch),
+			SourceBranch: new(p.config.SourceBranch),
+			TargetBranch: new(p.config.TargetBranch),
 			AssigneeIDs:  assignees,
 			ReviewerIDs:  reviewers,
 		},
@@ -114,20 +122,15 @@ func UpsertMergeRequest(
 	}, nil
 }
 
-// Leaves the comment on every merge request open from the source onto the target
+// Close leaves the comment on every merge request open from the source onto the target
 // branch and closes it, and returns the ones it closed.
-func CloseMergeRequests(
-	ctx context.Context,
-	mergeRequests MergeRequestsAdapter,
-	config MergeRequestConfig,
-	comment string,
-) ([]int64, error) {
-	existing, _, err := mergeRequests.ListProjectMergeRequests(
-		config.ProjectId,
+func (p MergeRequestPublisher) Close(ctx context.Context, comment string) ([]int64, error) {
+	existing, _, err := p.client.ListProjectMergeRequests(
+		p.config.ProjectId,
 		&clientgitlab.ListProjectMergeRequestsOptions{
 			State:        new("opened"),
-			SourceBranch: new(config.SourceBranch),
-			TargetBranch: new(config.TargetBranch),
+			SourceBranch: new(p.config.SourceBranch),
+			TargetBranch: new(p.config.TargetBranch),
 		},
 		clientgitlab.WithContext(ctx),
 	)
@@ -137,8 +140,8 @@ func CloseMergeRequests(
 
 	closed := []int64{}
 	for _, mergeRequest := range existing {
-		if _, _, err := mergeRequests.CreateMergeRequestNote(
-			config.ProjectId,
+		if _, _, err := p.client.CreateMergeRequestNote(
+			p.config.ProjectId,
 			mergeRequest.IID,
 			&clientgitlab.CreateMergeRequestNoteOptions{Body: new(comment)},
 			clientgitlab.WithContext(ctx),
@@ -146,8 +149,8 @@ func CloseMergeRequests(
 			return nil, fmt.Errorf("comment on GitLab merge request %d: %w", mergeRequest.IID, err)
 		}
 
-		if _, _, err := mergeRequests.UpdateMergeRequest(
-			config.ProjectId,
+		if _, _, err := p.client.UpdateMergeRequest(
+			p.config.ProjectId,
 			mergeRequest.IID,
 			&clientgitlab.UpdateMergeRequestOptions{StateEvent: new("close")},
 			clientgitlab.WithContext(ctx),

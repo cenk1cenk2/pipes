@@ -1,9 +1,9 @@
 package status
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	. "github.com/cenk1cenk2/plumber/v7"
@@ -22,9 +22,18 @@ type (
 		Description string
 	}
 
+	// Fallback is what the runner exports under the names the status flags fall back to.
+	Fallback struct {
+		Token     string
+		State     string
+		Sha       string
+		TargetUrl string
+	}
+
 	Pipe struct {
 		App client.Config
 		Status
+		Fallback Fallback
 	}
 
 	// the client lives in the context, since it is dialled only once the flags
@@ -47,16 +56,10 @@ func New(p *Plumber) *TaskList {
 		ShouldRunBefore(func(_ context.Context, tl *TaskList) error {
 			// an empty variable still sets its flag, which would hide the value the
 			// runner exports under the name the flag falls back to.
-			for field, fallback := range map[*string]string{
-				&P.Status.Token:     "GH_TOKEN",
-				&P.Status.State:     "GITHUB_STATUS_REPORT",
-				&P.Status.Sha:       "CI_COMMIT_SHA",
-				&P.Status.TargetUrl: "CI_PIPELINE_URL",
-			} {
-				if *field == "" {
-					*field = os.Getenv(fallback)
-				}
-			}
+			P.Status.Token = cmp.Or(P.Status.Token, P.Fallback.Token)
+			P.Status.State = cmp.Or(P.Status.State, P.Fallback.State)
+			P.Status.Sha = cmp.Or(P.Status.Sha, P.Fallback.Sha)
+			P.Status.TargetUrl = cmp.Or(P.Status.TargetUrl, P.Fallback.TargetUrl)
 
 			p.AppendSecrets(P.Status.Token)
 

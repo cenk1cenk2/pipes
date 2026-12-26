@@ -6,7 +6,6 @@ package markdown
 import (
 	"fmt"
 	"log/slog"
-	"os"
 	"regexp"
 	"strings"
 
@@ -78,7 +77,7 @@ var style = ansi.StyleConfig{
 }
 
 // Render turns a markdown document into the styled text of a terminal.
-func Render(body string) (string, error) {
+func (c Config) Render(body string) (string, error) {
 	renderer, err := glamour.NewTermRenderer(
 		glamour.WithStyles(style),
 		// the document is read in a log viewer that never reflows it, so it keeps its
@@ -103,7 +102,7 @@ func Render(body string) (string, error) {
 	// the renderer writes the colors it is given and leaves what a terminal can show to
 	// its caller, so the palette the document reaches the log with is settled here.
 	downsampled := &strings.Builder{}
-	if _, err := (&colorprofile.Writer{Forward: downsampled, Profile: colorProfile()}).WriteString(rendered); err != nil {
+	if _, err := (&colorprofile.Writer{Forward: downsampled, Profile: c.colorProfile()}).WriteString(rendered); err != nil {
 		return "", fmt.Errorf("downsample markdown colors: %w", err)
 	}
 
@@ -133,8 +132,8 @@ func Render(body string) (string, error) {
 
 // Log writes a markdown document to the pipeline log, one record per line, which is how
 // the output of a command reaches it as well.
-func Log(log *slog.Logger, body string) error {
-	rendered, err := Render(body)
+func (c Config) Log(log *slog.Logger, body string) error {
+	rendered, err := c.Render(body)
 	if err != nil {
 		return err
 	}
@@ -149,12 +148,12 @@ func Log(log *slog.Logger, body string) error {
 // Mirrors the logger of plumber, which forces the profile instead of detecting it
 // because the output of a pipe ends up in a pipeline log viewer that renders the escape
 // sequences although it is never a terminal.
-func colorProfile() colorprofile.Profile {
-	if force := os.Getenv("CLICOLOR_FORCE"); force != "" && force != "0" {
+func (c Config) colorProfile() colorprofile.Profile {
+	if c.ForceColor != "" && c.ForceColor != "0" {
 		return colorprofile.ANSI
 	}
 
-	if os.Getenv("NO_COLOR") != "" {
+	if c.NoColor != "" {
 		return colorprofile.NoTTY
 	}
 

@@ -14,14 +14,10 @@ import (
 
 const (
 	CategoryHelmChart = "Helm Chart"
-
-	DefaultSanitizeVersions = `[
-    { "match": "([^/]*)/(.*)", "template": "{{ index $ 1 | upper }}_{{ index $ 2 }}" }
-]`
 )
 
 var Flags = CombineFlags(
-	versions.NewEnvironmentFlags(versions.EnvironmentOptions{Destination: &P.Chart.VersionsFromEnvironment}),
+	versions.NewFlags(versions.Options{Destination: &P.Chart.VersionsFromEnvironment}),
 	[]cli.Flag{
 		&cli.StringFlag{
 			Category: CategoryHelmChart,
@@ -78,7 +74,7 @@ Template is interpolated with the given matches in the regular expression.
 format(yaml([]struct{ match: RegExp, template: Template(match) }))
 `),
 			Required: false,
-			Value:    DefaultSanitizeVersions,
+			Value:    versions.DefaultSanitize,
 		}),
 
 		&cli.StringFlag{

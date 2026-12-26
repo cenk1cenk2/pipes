@@ -1,6 +1,7 @@
 package token
 
 import (
+	. "github.com/cenk1cenk2/plumber/v7"
 	"github.com/urfave/cli/v3"
 	"gitlab.kilic.dev/devops/pipes/internal/flags"
 
@@ -13,7 +14,7 @@ const (
 	CategoryToken = "Token"
 )
 
-var Flags = append(client.NewFlags(client.Options{Destination: &P.App}), []cli.Flag{
+var Flags = CombineFlags(client.NewFlags(client.Options{Destination: &P.App}), []cli.Flag{
 	&cli.StringSliceFlag{
 		Category: CategoryToken,
 		Name:     "token.repositories",
@@ -71,4 +72,4 @@ var Flags = append(client.NewFlags(client.Options{Destination: &P.App}), []cli.F
 		Value:       "github.env",
 		Destination: &P.Token.File,
 	},
-}...)
+})

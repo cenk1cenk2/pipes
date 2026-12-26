@@ -1,0 +1,3 @@
+**{{ .Title }} on `{{ .Branch }}`{{ with .Target }} for `{{ . }}`{{ end }}**
+
+{{ .Status }}. Finished at {{ .Finished }}. Job: {{ .DeployJob }}{{ with .Pipeline }} · {{ . }}{{ end -}}

@@ -35,6 +35,19 @@ type MergeRequestReportConfig struct {
 	LegacyIdentifiers []string
 }
 
+// markers are what the report of the configuration is found by: the marker it is written
+// under first, then the ones of the earlier identifier schemes.
+func (c MergeRequestReportConfig) markers() []string {
+	markers := []string{mergeRequestReportMarker(c.Identifier)}
+	for _, legacy := range c.LegacyIdentifiers {
+		if legacy != "" && legacy != c.Identifier {
+			markers = append(markers, mergeRequestReportMarker(legacy))
+		}
+	}
+
+	return markers
+}
+
 type MergeRequestReportResult struct {
 	NoteId     int64
 	Identifier string
@@ -95,10 +108,11 @@ func sanitizeReportIdentifier(value string) string {
 	return strings.TrimSpace(value)
 }
 
-// The note carrying the current marker always wins, wherever it sits in the listing:
-// falling back to a legacy marker early would strand the note this job already owns.
-func selectMergeRequestReportNote(notes []*clientgitlab.Note, marker string, legacy []string) *clientgitlab.Note {
-	for _, candidate := range append([]string{marker}, legacy...) {
+// The note carrying the current marker, the first one, always wins, wherever it sits in
+// the listing: falling back to a legacy marker early would strand the note this job
+// already owns.
+func selectMergeRequestReportNote(notes []*clientgitlab.Note, markers []string) *clientgitlab.Note {
+	for _, candidate := range markers {
 		if index := slices.IndexFunc(notes, func(note *clientgitlab.Note) bool {
 			return note != nil && strings.Contains(note.Body, candidate)
 		}); index >= 0 {
@@ -109,37 +123,35 @@ func selectMergeRequestReportNote(notes []*clientgitlab.Note, marker string, leg
 	return nil
 }
 
-func UpsertMergeRequestReport(
-	ctx context.Context,
-	notes NotesAdapter,
-	config MergeRequestReportConfig,
-	body string,
-) (*MergeRequestReportResult, error) {
-	if config.Identifier == "" {
+// ReportNote is the note a report keeps on the one merge request of its configuration.
+type ReportNote struct {
+	client NotesAdapter
+	config MergeRequestReportConfig
+}
+
+func NewReportNote(client NotesAdapter, config MergeRequestReportConfig) ReportNote {
+	return ReportNote{client: client, config: config}
+}
+
+// Upsert updates the note an earlier run left, or creates it when there is none.
+func (n ReportNote) Upsert(ctx context.Context, body string) (*MergeRequestReportResult, error) {
+	if n.config.Identifier == "" {
 		return nil, fmt.Errorf("merge request report identifier can not be empty")
 	}
 
-	marker := mergeRequestReportMarker(config.Identifier)
+	markers := n.config.markers()
+	marker := markers[0]
 	if !strings.Contains(body, marker) {
 		body = fmt.Sprintf("%s\n\n%s", strings.TrimRight(body, "\n"), marker)
-	}
-
-	legacyMarkers := []string{}
-	for _, legacy := range config.LegacyIdentifiers {
-		if legacy == "" || legacy == config.Identifier {
-			continue
-		}
-
-		legacyMarkers = append(legacyMarkers, mergeRequestReportMarker(legacy))
 	}
 
 	listed := []*clientgitlab.Note{}
 	page := int64(1)
 
 	for {
-		existing, response, err := notes.ListMergeRequestNotes(
-			config.ProjectId,
-			config.MergeRequestIid,
+		existing, response, err := n.client.ListMergeRequestNotes(
+			n.config.ProjectId,
+			n.config.MergeRequestIid,
 			&clientgitlab.ListMergeRequestNotesOptions{
 				Page:    page,
 				PerPage: 100,
@@ -159,12 +171,11 @@ func UpsertMergeRequestReport(
 		page = response.NextPage
 	}
 
-	note := selectMergeRequestReportNote(listed, marker, legacyMarkers)
-
+	note := selectMergeRequestReportNote(listed, markers)
 	if note != nil {
-		updated, _, err := notes.UpdateMergeRequestNote(
-			config.ProjectId,
-			config.MergeRequestIid,
+		updated, _, err := n.client.UpdateMergeRequestNote(
+			n.config.ProjectId,
+			n.config.MergeRequestIid,
 			note.ID,
 			&clientgitlab.UpdateMergeRequestNoteOptions{
 				Body: new(body),
@@ -177,14 +188,14 @@ func UpsertMergeRequestReport(
 
 		return &MergeRequestReportResult{
 			NoteId:        updated.ID,
-			Identifier:    config.Identifier,
+			Identifier:    n.config.Identifier,
 			AdoptedLegacy: !strings.Contains(note.Body, marker),
 		}, nil
 	}
 
-	created, _, err := notes.CreateMergeRequestNote(
-		config.ProjectId,
-		config.MergeRequestIid,
+	created, _, err := n.client.CreateMergeRequestNote(
+		n.config.ProjectId,
+		n.config.MergeRequestIid,
 		&clientgitlab.CreateMergeRequestNoteOptions{
 			Body: new(body),
 		},
@@ -196,7 +207,7 @@ func UpsertMergeRequestReport(
 
 	return &MergeRequestReportResult{
 		NoteId:     created.ID,
-		Identifier: config.Identifier,
+		Identifier: n.config.Identifier,
 		Created:    true,
 	}, nil
 }

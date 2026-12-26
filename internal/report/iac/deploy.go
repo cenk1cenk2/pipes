@@ -1,4 +1,4 @@
-package terraform
+package iac
 
 import (
 	"cmp"
@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"strconv"
 	"text/template"
 
 	. "github.com/cenk1cenk2/plumber/v7"
@@ -16,6 +15,9 @@ import (
 
 //go:embed assets/deploy.md.gotmpl
 var deployTemplate string
+
+//go:embed assets/reply.md.gotmpl
+var replyTemplate string
 
 // What the deploy table of the note an apply leaves renders, with the job cells already
 // written as links.
@@ -64,20 +66,20 @@ func (s gitLabSender) planned(report Report, note string, deploy *clientgitlab.J
 // own, which a retried deploy replaces.
 func (s gitLabSender) reply(ctx context.Context, t *Task, message Message) error {
 	config := s.src.MergeRequest
-	outcome, status := message.outcome()
-	body := fmt.Sprintf(
-		"**%s %s on %s%s**\n\n%s. Finished at %s. Job: %s",
-		s.src.Labels.Apply, outcome, code(config.DefaultBranch), s.src.target(), status, message.finished(), s.src.job(),
-	)
-	if s.src.Metadata.PipelineUrl != "" {
-		body += " · " + s.src.pipeline()
+	view := s.src.deployment(message)
+	view.Title = message.subject(s.src.Labels)
+	if s.src.Metadata.PipelineUrl == "" {
+		view.Pipeline = ""
+	}
+	body, err := InlineTemplate(replyTemplate, view)
+	if err != nil {
+		return err
 	}
 
 	// the root of a plan keeps the counts alone, since its reply has the whole plan.
 	var errs []error
 	var root string
 	if len(message.parents.Discussions) > 0 {
-		var err error
 		if root, err = s.applied(t, message, true); err != nil {
 			errs = append(errs, err)
 		}
@@ -92,10 +94,11 @@ func (s gitLabSender) reply(ctx context.Context, t *Task, message Message) error
 		}
 
 		config.MergeRequestIid = mergeRequest.IID
+		thread := gitlab.NewPlanDiscussion(s.client, config)
 		if root != "" {
-			errs = append(errs, gitlab.UpdateDeployment(ctx, s.client, config, discussion, s.src.Metadata.PipelineId, "", root))
+			errs = append(errs, thread.UpdateDeployment(ctx, discussion, s.src.Metadata.PipelineId, "", root))
 		}
-		if _, err := gitlab.ReplyPlanDiscussion(ctx, s.client, config, discussion, body); err != nil {
+		if _, err := thread.Reply(ctx, discussion, body); err != nil {
 			errs = append(errs, err)
 
 			continue
@@ -117,9 +120,7 @@ func (s gitLabSender) reply(ctx context.Context, t *Task, message Message) error
 }
 
 func (s gitLabSender) applied(t *Task, message Message, countsOnly bool) (string, error) {
-	outcome, status := message.outcome()
-
-	table, err := s.src.deployTable(outcome, status, message.finished(), s.src.other(message.otherJob), s.src.job())
+	table, err := InlineTemplate(deployTemplate, s.src.deployment(message), template.FuncMap{"cell": cell})
 	if err != nil {
 		return "", err
 	}
@@ -141,65 +142,24 @@ func (s gitLabSender) applied(t *Task, message Message, countsOnly bool) (string
 	return table + "\n" + brief, nil
 }
 
-// The other job of the pipeline the note links to, found by its name, since the plan
-// and the deploy do not know of each other otherwise. Nil leaves the note pointing at
-// the pipeline instead.
-func (s *Source) pipelineJob(ctx context.Context, t *Task, client gitlab.ReportAdapter, name string) (*clientgitlab.Job, error) {
-	metadata := s.Metadata
-	if name == "" || metadata.PipelineId == "" {
-		return nil, nil
-	}
-
-	pipeline, err := strconv.ParseInt(metadata.PipelineId, 10, 64)
-	if err != nil {
-		return nil, fmt.Errorf("Can not parse the pipeline id: %s -> %w", metadata.PipelineId, err)
-	}
-
-	for page := int64(1); page != 0; {
-		jobs, response, err := client.ListPipelineJobs(
-			s.MergeRequest.ProjectId,
-			pipeline,
-			&clientgitlab.ListJobsOptions{ListOptions: clientgitlab.ListOptions{Page: page, PerPage: 100}},
-			clientgitlab.WithContext(ctx),
-		)
-		if err != nil {
-			return nil, fmt.Errorf("list GitLab jobs of the pipeline %d: %w", pipeline, err)
-		}
-
-		for _, job := range jobs {
-			if job.Name == name {
-				return job, nil
-			}
-		}
-
-		page = 0
-		if response != nil {
-			page = response.NextPage
-		}
-	}
-
-	t.Log.Warn(fmt.Sprintf("Linking the pipeline instead, since it has no job named: %s", name))
-
-	return nil, nil
-}
-
-func (s *Source) deployTable(outcome string, status string, finished string, planJob string, deployJob string) (string, error) {
+func (s *Source) deployment(message Message) deployView {
+	_, status := message.outcome()
 	view := deployView{
-		Title:     s.reportTitle(s.Labels.Apply + " " + outcome),
+		Title:     message.Title,
 		Status:    status,
-		Finished:  finished,
+		Finished:  message.finished(),
 		Branch:    s.MergeRequest.DefaultBranch,
 		Labels:    s.Labels,
 		Target:    s.Metadata.Target,
-		PlanJob:   planJob,
-		DeployJob: deployJob,
+		PlanJob:   s.other(message.otherJob),
+		DeployJob: s.job(),
 		Commit:    s.commit(),
 	}
 	if s.Metadata.PipelineId != "" || s.Metadata.PipelineUrl != "" {
 		view.Pipeline = s.pipeline()
 	}
 
-	return InlineTemplate(deployTemplate, view, template.FuncMap{"cell": cell})
+	return view
 }
 
 // The note the report goes into, which is one per merge request for each identifier.
@@ -227,15 +187,6 @@ func (s *Source) other(job *clientgitlab.Job) string {
 	}
 
 	return link(code(job.Name), job.WebURL)
-}
-
-// The stack or state the plan is for, which tells the notes of several apart.
-func (s *Source) target() string {
-	if s.Metadata.Target == "" {
-		return ""
-	}
-
-	return " for " + code(s.Metadata.Target)
 }
 
 func (s *Source) pipeline() string {

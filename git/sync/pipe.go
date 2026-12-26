@@ -8,7 +8,8 @@ import (
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/git"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/markdown"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 )
 
 const (
@@ -54,7 +55,8 @@ type (
 		Project            Project
 		Refs               git.Refs
 		MergeRequestReport gitlab.MergeRequestReportConfig
-		ReportMetadata     terraform.Metadata
+		ReportMetadata     iac.Metadata
+		Markdown           markdown.Config
 	}
 
 	Ctx struct {

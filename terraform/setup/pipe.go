@@ -16,6 +16,8 @@ type (
 		CiVariables
 		Cwd      string `validate:"omitempty,dir"`
 		LogLevel string `validate:"omitempty,oneof=trace debug info warn error"`
+		// PluginCacheDir is the directory as configured, which Ctx.PluginCache resolves.
+		PluginCacheDir string
 	}
 
 	// Ctx is what New resolves; the values only land once the setup task list has run,

@@ -1,15 +1,13 @@
 package login
 
 import (
-	"os"
-	"path/filepath"
-
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/registry"
 )
 
 type Pipe struct {
-	Container []registry.LoginEntry
+	Container          []registry.LoginEntry
+	HelmRegistryConfig string
 }
 
 var P = &Pipe{}
@@ -21,7 +19,7 @@ func New(p *Plumber) *TaskList {
 	container := registry.NewLogin(registry.LoginOptions{
 		Command:            []string{"helm", "registry", "login"},
 		Entries:            P.Container,
-		HelmRegistryConfig: filepath.Join(os.TempDir(), "pipe-kustomize", "registry", "config.json"),
+		HelmRegistryConfig: P.HelmRegistryConfig,
 	})
 
 	return tl.New(p).

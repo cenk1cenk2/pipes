@@ -8,18 +8,18 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/sig"
 	"gitlab.kilic.dev/devops/pipes/internal/markdown"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 )
 
 const (
-	secretValue  = terraform.Marker("[secret]")
-	unknownValue = terraform.Marker("[unknown]")
+	secretValue  = iac.Marker("[secret]")
+	unknownValue = iac.Marker("[unknown]")
 
 	// what Pulumi writes into a plan where a property is only computed on apply.
 	computedValuePlaceholder = "04da6b54-80e4-46f7-96ec-b56ff0331ba9"
 
-	assetValue   = terraform.Marker("[asset]")
-	archiveValue = terraform.Marker("[archive]")
+	assetValue   = iac.Marker("[asset]")
+	archiveValue = iac.Marker("[archive]")
 
 	// what the inputs of a resource in the stack state carry for the provider's own
 	// bookkeeping, never as a property of the resource.
@@ -30,13 +30,13 @@ const (
 // actually writes.
 func init() {
 	markdown.RegisterDiffLexer(
-		terraform.NoAttributeChanges,
+		iac.NoAttributeChanges,
 		string(secretValue),
 		string(unknownValue),
 		string(assetValue),
 		string(archiveValue),
 	)
-	terraform.RegisterUnknowns(unknownValue)
+	iac.RegisterUnknowns(unknownValue)
 }
 
 // The plan carries the inputs a resource is going to be given and no more: a
@@ -44,8 +44,8 @@ func init() {
 // without the old. Old holds the inputs the stack state last gave the resource, which
 // is what an update is compared against and what a deletion shows; without it a
 // change shows only what the plan carries.
-func resourceChanges(goal *apitype.GoalV1, old map[string]any) []terraform.Change {
-	var changes []terraform.Change
+func resourceChanges(goal *apitype.GoalV1, old map[string]any) []iac.Change {
+	var changes []iac.Change
 
 	// a resource that only goes away carries no goal, and what it goes away with is
 	// everything the state last gave it.
@@ -55,7 +55,7 @@ func resourceChanges(goal *apitype.GoalV1, old map[string]any) []terraform.Chang
 				continue
 			}
 
-			changes = append(changes, terraform.Expand(terraform.ChangeDelete, name, masked(old[name])))
+			changes = append(changes, iac.Expand(iac.ChangeDelete, name, masked(old[name])))
 		}
 
 		return changes
@@ -81,7 +81,7 @@ func resourceChanges(goal *apitype.GoalV1, old map[string]any) []terraform.Chang
 				continue
 			}
 
-			changes = append(changes, terraform.Expand(terraform.ChangeCreate, name, masked(value)))
+			changes = append(changes, iac.Expand(iac.ChangeCreate, name, masked(value)))
 
 			continue
 		}
@@ -90,20 +90,20 @@ func resourceChanges(goal *apitype.GoalV1, old map[string]any) []terraform.Chang
 			// two values that read the same once masked, a secret that changed, still
 			// went through an update the plan names.
 			if known {
-				if change, changed := terraform.Compare(name, masked(before), masked(value)); changed {
+				if change, changed := iac.Compare(name, masked(before), masked(value)); changed {
 					changes = append(changes, change)
 
 					continue
 				}
 			}
 
-			changes = append(changes, terraform.Expand(terraform.ChangeUpdate, name, masked(value)))
+			changes = append(changes, iac.Expand(iac.ChangeUpdate, name, masked(value)))
 
 			continue
 		}
 
 		if known {
-			changes = append(changes, terraform.Expand(terraform.ChangeDelete, name, masked(before)))
+			changes = append(changes, iac.Expand(iac.ChangeDelete, name, masked(before)))
 
 			continue
 		}
@@ -112,7 +112,7 @@ func resourceChanges(goal *apitype.GoalV1, old map[string]any) []terraform.Chang
 			continue
 		}
 
-		changes = append(changes, terraform.Change{Name: name, Action: terraform.ChangeDelete})
+		changes = append(changes, iac.Change{Name: name, Action: iac.ChangeDelete})
 	}
 
 	return changes

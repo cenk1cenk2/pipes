@@ -68,7 +68,7 @@ func environment(tl *TaskList) *Task {
 
 			// terraform refuses a plugin cache directory that does not exist, and reads
 			// a relative one from the directory it runs in.
-			if dir := os.Getenv("TF_PLUGIN_CACHE_DIR"); dir != "" {
+			if dir := P.PluginCacheDir; dir != "" {
 				if !filepath.IsAbs(dir) {
 					dir = filepath.Join(C.Cwd, dir)
 				}

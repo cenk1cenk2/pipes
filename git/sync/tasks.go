@@ -13,7 +13,6 @@ import (
 	clientgitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"gitlab.kilic.dev/devops/pipes/internal/git"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/markdown"
 )
 
 // The pipeline already has the project checked out, so the target branch of the same
@@ -120,7 +119,7 @@ func log(tl *TaskList) *Task {
 				return err
 			}
 
-			return markdown.Log(t.Log, body)
+			return P.Markdown.Log(t.Log, body)
 		})
 }
 
@@ -184,7 +183,7 @@ func report(tl *TaskList) *Task {
 					return err
 				}
 
-				result, err := gitlab.UpsertMergeRequestReport(ctx, notes, config, body)
+				result, err := gitlab.NewReportNote(notes, config).Upsert(ctx, body)
 				if err != nil {
 					return err
 				}
@@ -297,7 +296,7 @@ func announce(tl *TaskList) *Task {
 					return err
 				}
 
-				result, err := gitlab.UpsertMergeRequestReport(ctx, notes, config, body)
+				result, err := gitlab.NewReportNote(notes, config).Upsert(ctx, body)
 				if err != nil {
 					return err
 				}
@@ -356,7 +355,7 @@ func clean(ctx context.Context, t *Task) error {
 		return err
 	}
 
-	closed, err := gitlab.CloseMergeRequests(ctx, mergeRequests, config, comment)
+	closed, err := gitlab.NewMergeRequestPublisher(mergeRequests, config).Close(ctx, comment)
 	if err != nil {
 		return err
 	}
@@ -429,12 +428,13 @@ func upsertMergeRequest(ctx context.Context, t *Task) (*gitlab.MergeRequestResul
 		return nil, err
 	}
 
+	publisher := gitlab.NewMergeRequestPublisher(mergeRequests, config)
 	for attempt := 1; ; attempt++ {
-		result, err := gitlab.UpsertMergeRequest(ctx, mergeRequests, config, body)
+		result, err := publisher.Upsert(ctx, body)
 		if clientgitlab.HasStatusCode(err, http.StatusConflict) {
 			t.Log.Warn("Merge request was opened by another run in the meantime, updating it instead.")
 
-			return gitlab.UpsertMergeRequest(ctx, mergeRequests, config, body)
+			return publisher.Upsert(ctx, body)
 		}
 
 		if attempt >= sourceBranchAttempts || !clientgitlab.HasStatusCode(err, http.StatusBadRequest) || !strings.Contains(err.Error(), "source_branch") {
