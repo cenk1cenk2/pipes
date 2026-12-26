@@ -180,18 +180,15 @@ func (s gitLabSender) Send(ctx context.Context, t *Task, message Message) error 
 	config.Identifier = s.src.identifier("")
 	config.LegacyIdentifiers = []string{s.src.identifier(":deploy-planned"), s.src.Metadata.JobName}
 
-	body, err := RenderNote(*message.Report, config.Identifier, s.src.commit())
+	var body string
+	var err error
+	if message.Kind == DeployPlanMessage {
+		body, err = s.planned(ctx, t, *message.Report, config.Identifier)
+	} else {
+		body, err = RenderNote(*message.Report, config.Identifier, s.src.commit())
+	}
 	if err != nil {
 		return err
-	}
-
-	if message.Kind == DeployPlanMessage {
-		table, err := s.planned(ctx, t)
-		if err != nil {
-			return err
-		}
-
-		body = table + "\n" + body
 	}
 
 	for _, mergeRequest := range message.MergeRequests {

@@ -172,6 +172,16 @@ type (
 		Actions   []actionView
 		// leaves only the summary, for a note that tells what a deploy went through.
 		Brief bool
+		// what the plan of the default branch adds to its metadata, nil for any other.
+		Deploy *deployRows
+	}
+
+	// The job cells are already written as links.
+	deployRows struct {
+		Status    string
+		Branch    string
+		PlanJob   string
+		DeployJob string
 	}
 
 	actionView struct {
@@ -228,6 +238,10 @@ func RenderReport(report Report, layout DiffLayout) (string, error) {
 // of a link, so a link names the section, after the note and the commit it was planned
 // on, since the other report notes on the merge request render the same resources.
 func RenderNote(report Report, note string, commit string) (string, error) {
+	return renderReport(newNoteView(report, note, commit))
+}
+
+func newNoteView(report Report, note string, commit string) reportView {
 	view := newReportView(report, DiffUnified)
 
 	prefix := anchor(strings.Join([]string{"pipes", note, commit}, "-"))
@@ -241,7 +255,7 @@ func RenderNote(report Report, note string, commit string) (string, error) {
 		}
 	}
 
-	return renderReport(view)
+	return view
 }
 
 // RenderBrief writes the summary of the report alone, which names every resource with

@@ -3,7 +3,9 @@ package terraform_test
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 
 	. "github.com/cenk1cenk2/plumber/v7"
 	"github.com/cenk1cenk2/plumber/v7/tests"
@@ -239,19 +241,87 @@ var _ = Describe("Deploy report", func() {
 
 		Expect(client.commits).To(Equal([]string{"abc"}))
 		Expect(client.bodies).To(HaveLen(1))
+		Expect(client.bodies[5]).To(MatchRegexp(`\| Report time \| ` + "`" + `\d{8} \d{2}:\d{2}:\d{2} UTC` + "`" + ` \|\n`))
 		Expect(client.bodies[5]).To(HavePrefix(
 			"## Pulumi up planned on `main` for `production`\n\n" +
+				"### Metadata\n\n" +
 				"| Field | Value |\n| --- | --- |\n" +
 				"| Status | Plan generated. Deploy results appear in this thread. |\n" +
 				"| Branch | `main` |\n" +
 				"| Stack | `production` |\n" +
 				"| Plan job | [`plan`](https://gitlab.test/-/jobs/1) |\n" +
 				"| Deploy job | [`deploy`](https://gitlab.test/-/jobs/2) |\n" +
-				"| Pipeline | [pipeline #42](https://gitlab.test/-/pipelines/42) |\n" +
+				"| Pipeline | [42](https://gitlab.test/-/pipelines/42) |\n" +
 				"| Commit | `abc` |\n" +
-				"\n## Pulumi preview report\n",
+				"| Report time | ",
 		))
+		Expect(client.bodies[5]).To(ContainSubstring(
+			" UTC` |\n" +
+				"\n### Summary\n\n" +
+				"| Action | Resources | Output properties |\n| --- | ---: | ---: |\n" +
+				"| `+ create` | 1 | 0 |\n" +
+				"| `- delete` | 1 | 0 |\n" +
+				"\nTotal planned actions: 2.\n\n" +
+				"- `+ create`: [`aws:s3/bucket:Bucket/logs`](#pipes-plan-production-abc-create-1)\n" +
+				"- `- delete`: [`gitlab:index/project:Project/legacy`](#pipes-plan-production-abc-delete-2) (retain on delete)\n" +
+				"\n### Resources\n",
+		))
+		Expect(client.bodies[5]).To(ContainSubstring(`<a name="pipes-plan-production-abc-create-1"></a>`))
 		Expect(client.bodies[5]).To(HaveSuffix("<!-- gitlab-pipes:mr-report:plan:production -->"))
+	})
+
+	It("names every field of the metadata once when the plan and the job both know it", func() {
+		src := source("plan")
+		read := src.Read
+		src.Read = func(ctx context.Context, t *Task) (terraform.Report, error) {
+			report, err := read(ctx, t)
+			report.Labels = terraform.Labels{Target: "Stack", Outputs: "Output properties", ToolVersion: "Pulumi version"}
+			report.Metadata = terraform.Metadata{
+				Target:         "production",
+				Cwd:            "infra",
+				JobName:        "plan",
+				JobUrl:         "https://gitlab.test/-/jobs/1",
+				PipelineId:     "42",
+				PipelineUrl:    "https://gitlab.test/-/pipelines/42",
+				CommitSha:      "abcdef0123",
+				CommitShortSha: "abc",
+				ToolVersion:    "v3.0.0",
+				PlanTime:       "2026-05-31T14:00:00+02:00",
+			}
+			report.Actions[0].Resources[0].Changes = append(report.Actions[0].Resources[0].Changes,
+				terraform.Change{Name: "token", Action: terraform.ChangeCreate, After: "[secret]"})
+
+			return report, err
+		}
+
+		Expect(plan(src)).To(Succeed())
+
+		body := client.bodies[5]
+		Expect(body).To(HavePrefix(
+			"## Pulumi up planned on `main` for `production`\n\n" +
+				"### Metadata\n\n" +
+				"| Field | Value |\n| --- | --- |\n" +
+				"| Status | Plan generated. Deploy results appear in this thread. |\n" +
+				"| Branch | `main` |\n" +
+				"| Stack | `production` |\n" +
+				"| Working directory | `infra` |\n" +
+				"| Plan job | [`plan`](https://gitlab.test/-/jobs/1) |\n" +
+				"| Deploy job | [`deploy`](https://gitlab.test/-/jobs/2) |\n" +
+				"| Pipeline | [42](https://gitlab.test/-/pipelines/42) |\n" +
+				"| Commit | `abc` |\n" +
+				"| Pulumi version | `v3.0.0` |\n" +
+				"| Plan time | `20260531 12:00:00 UTC` |\n" +
+				"\n### Summary\n",
+		))
+		Expect(regexp.MustCompile(`(?m)^## `).FindAllString(body, -1)).To(HaveLen(1))
+		Expect(strings.Count(body, "| Field | Value |")).To(Equal(1))
+		for _, field := range []string{"| Stack |", "| Pipeline |", "| Commit |", "| Plan job |", "| Deploy job |", "| Branch |"} {
+			Expect(strings.Count(body, field)).To(Equal(1), field)
+		}
+		Expect(body).NotTo(ContainSubstring("| Job |"))
+		Expect(body).NotTo(ContainSubstring("This report carries"))
+		Expect(body).NotTo(ContainSubstring("Pulumi preview report"))
+		Expect(body).To(ContainSubstring(`+ token: [secret]`))
 	})
 
 	DescribeTable("takes the place of the note the merge request already has",
