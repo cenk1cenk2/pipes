@@ -51,10 +51,10 @@ type Config struct {
 // Configured says whether the job has anywhere to post, which a token without its
 // channel is not.
 func (c Config) Configured() bool {
-	return c.Enabled && (c.app() || c.WebhookUrl != "")
+	return c.Enabled && (c.HasApp() || c.WebhookUrl != "")
 }
 
-func (c Config) app() bool {
+func (c Config) HasApp() bool {
 	return c.Token != "" && c.Channel != ""
 }
 
@@ -70,7 +70,7 @@ type Adapter interface {
 // the webhook otherwise, so each message is posted once.
 func NewAdapter(config Config) (Adapter, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
-	if config.app() {
+	if config.HasApp() {
 		return newApp(config, client, apiUrl)
 	}
 

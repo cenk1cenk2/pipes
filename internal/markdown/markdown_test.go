@@ -16,6 +16,12 @@ import (
 var escapes = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 var _ = Describe("Markdown", func() {
+	var config markdown.Config
+
+	BeforeEach(func() {
+		config = markdown.Config{}
+	})
+
 	// the shape the pipes report with: a heading per section, a table of metadata that
 	// carries a link, and the resources as a list.
 	document := strings.TrimSpace(`
@@ -49,7 +55,7 @@ Only names, never values.
 	}
 
 	It("carries the document through without its markup", func() {
-		body, err := markdown.Render(document)
+		body, err := config.Render(document)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(plain(body)).To(SatisfyAll(
@@ -65,7 +71,7 @@ Only names, never values.
 	// the footnotes a table would collect are truncated against the word wrap, which the
 	// renderer turns off, so a link that leaves the cell leaves its url behind with it.
 	It("keeps the url of a link that sits in a table", func() {
-		body, err := markdown.Render(document)
+		body, err := config.Render(document)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(plain(body)).To(ContainSubstring("https://gitlab.example.test/project/-/jobs/1"))
@@ -74,14 +80,14 @@ Only names, never values.
 	// the renderer marks a link up as one a terminal makes clickable, which the log
 	// viewer of a pipeline does not read and prints as the sequence itself.
 	It("leaves out the hyperlink a log viewer cannot read", func() {
-		body, err := markdown.Render(document)
+		body, err := config.Render(document)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(body).NotTo(ContainSubstring("\x1b]8;"))
 	})
 
 	It("leaves no line padded out to the width of the document", func() {
-		body, err := markdown.Render(document)
+		body, err := config.Render(document)
 		Expect(err).NotTo(HaveOccurred())
 
 		for line := range strings.SplitSeq(body, "\n") {
@@ -92,7 +98,7 @@ Only names, never values.
 	// a line that ends mid style bleeds its color into every line the log viewer prints
 	// after it.
 	It("closes every styled line", func() {
-		body, err := markdown.Render(document)
+		body, err := config.Render(document)
 		Expect(err).NotTo(HaveOccurred())
 
 		for line := range strings.SplitSeq(body, "\n") {
@@ -107,7 +113,7 @@ Only names, never values.
 	// the resources of a report fold on GitLab, and the log keeps the line the fold
 	// opens with and the diff it hides, indented under it.
 	It("strips a folded section down to its summary and the code block under it", func() {
-		body, err := markdown.Render(strings.TrimSpace(`
+		body, err := config.Render(strings.TrimSpace(`
 <details open>
 <summary><code>+</code> <code>aws_s3_bucket.this</code></summary>
 
@@ -118,6 +124,7 @@ Only names, never values.
 
 </details>
 `))
+
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(plain(body)).To(Equal("+ aws_s3_bucket.this\n  + bucket: \"logs\"\n  - acl: \"private\""))
@@ -126,22 +133,30 @@ Only names, never values.
 	})
 
 	It("drops the styling when the environment asks for none", func() {
-		GinkgoT().Setenv("NO_COLOR", "1")
+		config.NoColor = "1"
 
-		body, err := markdown.Render(document)
+		body, err := config.Render(document)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(body).NotTo(ContainSubstring("\x1b"))
+	})
+
+	It("honors forced color even when NO_COLOR is set", func() {
+		config = markdown.Config{ForceColor: "1", NoColor: "1"}
+
+		body, err := config.Render(document)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(body).To(ContainSubstring("\x1b["))
 	})
 
 	It("logs the document one record per line", func() {
 		out := &bytes.Buffer{}
 		log := slog.New(slog.NewTextHandler(out, nil))
 
-		body, err := markdown.Render(document)
+		body, err := config.Render(document)
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(markdown.Log(log, document)).To(Succeed())
+		Expect(config.Log(log, document)).To(Succeed())
 
 		Expect(strings.Count(out.String(), "\n")).To(Equal(strings.Count(body, "\n") + 1))
 	})
@@ -149,13 +164,15 @@ Only names, never values.
 
 var _ = Describe("Plan diff lexer", func() {
 	const dimmed = "(sensitive value)"
+	var config markdown.Config
 
 	BeforeEach(func() {
+		config = markdown.Config{}
 		markdown.RegisterDiffLexer(dimmed, "No attribute changes.")
 	})
 
 	render := func(lines ...string) string {
-		body, err := markdown.Render("```diff\n" + strings.Join(lines, "\n") + "\n```\n")
+		body, err := config.Render("```diff\n" + strings.Join(lines, "\n") + "\n```\n")
 		Expect(err).NotTo(HaveOccurred())
 
 		return body
@@ -287,7 +304,7 @@ var _ = Describe("Plan diff lexer", func() {
 	})
 
 	It("drops the styling when the environment asks for none", func() {
-		GinkgoT().Setenv("NO_COLOR", "1")
+		config.NoColor = "1"
 
 		Expect(render(`~ changed: "c" -> "d"`)).NotTo(ContainSubstring("\x1b"))
 	})

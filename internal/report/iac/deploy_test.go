@@ -1,4 +1,4 @@
-package terraform_test
+package iac_test
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 	clientgitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	mockgitlab "gitlab.kilic.dev/devops/pipes/internal/test/mocks/gitlab"
 	"gitlab.kilic.dev/devops/pipes/tests/fixtures"
 )
@@ -196,18 +196,18 @@ var _ = Describe("Deploy report", func() {
 		}
 	})
 
-	source := func(job string) terraform.Source {
-		return terraform.Source{
-			Read: func(_ context.Context, _ *Task) (terraform.Report, error) {
-				return terraform.Report{
+	source := func(job string) iac.Source {
+		return iac.Source{
+			Read: func(_ context.Context, _ *Task) (iac.Report, error) {
+				return iac.Report{
 					Title:  "Pulumi preview report",
-					Labels: terraform.Labels{Outputs: "Output properties"},
-					Actions: []terraform.Action{
-						{Action: "create", Resources: []terraform.Resource{{
+					Labels: iac.Labels{Outputs: "Output properties"},
+					Actions: []iac.Action{
+						{Action: "create", Resources: []iac.Resource{{
 							Name:    "aws:s3/bucket:Bucket/logs",
-							Changes: []terraform.Change{{Name: "bucket", Action: terraform.ChangeCreate, After: `"logs"`}},
+							Changes: []iac.Change{{Name: "bucket", Action: iac.ChangeCreate, After: `"logs"`}},
 						}}},
-						{Action: "delete", Resources: []terraform.Resource{{Name: "gitlab:index/project:Project/legacy", Detail: "retain on delete"}}},
+						{Action: "delete", Resources: []iac.Resource{{Name: "gitlab:index/project:Project/legacy", Detail: "retain on delete"}}},
 					},
 				}, nil
 			},
@@ -223,8 +223,8 @@ var _ = Describe("Deploy report", func() {
 			},
 			GitLabAdapter:  func(_ gitlab.MergeRequestReportConfig) (gitlab.ReportAdapter, error) { return client, nil },
 			Discriminators: func() []string { return []string{"production"} },
-			Labels:         terraform.Labels{Target: "Stack", Apply: "Pulumi up"},
-			Metadata: terraform.Metadata{
+			Labels:         iac.Labels{Target: "Stack", Apply: "Pulumi up"},
+			Metadata: iac.Metadata{
 				Target:      "production",
 				JobName:     job,
 				JobUrl:      "https://gitlab.test/-/jobs/" + map[string]string{"plan": "1", "deploy": "2"}[job],
@@ -235,10 +235,10 @@ var _ = Describe("Deploy report", func() {
 		}
 	}
 
-	plan := func(src terraform.Source) error {
-		reporting := terraform.NewReporting(src)
+	plan := func(src iac.Source) error {
+		reporting := iac.NewReporting(src)
 
-		return terraform.ReportTask(NewTaskList(tests.NewPlumber().Plumber), &reporting).Run(context.Background())
+		return iac.ReportTask(NewTaskList(tests.NewPlumber().Plumber), &reporting).Run(context.Background())
 	}
 
 	It("leaves the counts of the plan on the merge request merged into the commit and threads the whole plan under them", func() {
@@ -286,10 +286,10 @@ var _ = Describe("Deploy report", func() {
 	It("names every field of the metadata once when the plan and the job both know it", func() {
 		src := source("plan")
 		read := src.Read
-		src.Read = func(ctx context.Context, t *Task) (terraform.Report, error) {
+		src.Read = func(ctx context.Context, t *Task) (iac.Report, error) {
 			report, err := read(ctx, t)
-			report.Labels = terraform.Labels{Target: "Stack", Outputs: "Output properties", ToolVersion: "Pulumi version"}
-			report.Metadata = terraform.Metadata{
+			report.Labels = iac.Labels{Target: "Stack", Outputs: "Output properties", ToolVersion: "Pulumi version"}
+			report.Metadata = iac.Metadata{
 				Target:         "production",
 				Cwd:            "infra",
 				JobName:        "plan",
@@ -302,7 +302,7 @@ var _ = Describe("Deploy report", func() {
 				PlanTime:       "2026-05-31T14:00:00+02:00",
 			}
 			report.Actions[0].Resources[0].Changes = append(report.Actions[0].Resources[0].Changes,
-				terraform.Change{Name: "token", Action: terraform.ChangeCreate, After: "[secret]"})
+				iac.Change{Name: "token", Action: iac.ChangeCreate, After: "[secret]"})
 
 			return report, err
 		}
@@ -371,7 +371,7 @@ var _ = Describe("Deploy report", func() {
 	})
 
 	DescribeTable("leaves the merge requests alone outside a pipeline of the default branch",
-		func(change func(src *terraform.Source)) {
+		func(change func(src *iac.Source)) {
 			src := source("plan")
 			change(&src)
 
@@ -380,14 +380,14 @@ var _ = Describe("Deploy report", func() {
 			Expect(client.commits).To(BeEmpty())
 			Expect(client.bodies).To(BeEmpty())
 		},
-		Entry("another branch", func(src *terraform.Source) { src.MergeRequest.Branch = "feature" }),
-		Entry("a tag", func(src *terraform.Source) { src.MergeRequest.Branch = "" }),
-		Entry("the report disabled", func(src *terraform.Source) { src.MergeRequest.Enabled = false }),
+		Entry("another branch", func(src *iac.Source) { src.MergeRequest.Branch = "feature" }),
+		Entry("a tag", func(src *iac.Source) { src.MergeRequest.Branch = "" }),
+		Entry("the report disabled", func(src *iac.Source) { src.MergeRequest.Enabled = false }),
 	)
 
 	Describe("apply", func() {
-		apply := func(src terraform.Source, err error) error {
-			reporting := terraform.NewReporting(src)
+		apply := func(src iac.Source, err error) error {
+			reporting := iac.NewReporting(src)
 
 			return reporting.Apply(context.Background(), fixtures.Task("apply"), func(_ context.Context) error { return err })
 		}
@@ -427,13 +427,13 @@ var _ = Describe("Deploy report", func() {
 			src := source("deploy")
 			applied := false
 			read := src.Read
-			src.Read = func(ctx context.Context, t *Task) (terraform.Report, error) {
+			src.Read = func(ctx context.Context, t *Task) (iac.Report, error) {
 				Expect(applied).To(BeFalse())
 
 				return read(ctx, t)
 			}
 
-			reporting := terraform.NewReporting(src)
+			reporting := iac.NewReporting(src)
 
 			Expect(reporting.Apply(context.Background(), fixtures.Task("apply"), func(_ context.Context) error {
 				applied = true
@@ -445,8 +445,8 @@ var _ = Describe("Deploy report", func() {
 
 		It("reports the deploy without its summary once the plan is not readable", func() {
 			src := source("deploy")
-			src.Read = func(_ context.Context, _ *Task) (terraform.Report, error) {
-				return terraform.Report{}, fmt.Errorf("no plan")
+			src.Read = func(_ context.Context, _ *Task) (iac.Report, error) {
+				return iac.Report{}, fmt.Errorf("no plan")
 			}
 
 			Expect(apply(src, nil)).To(Succeed())
@@ -463,10 +463,10 @@ var _ = Describe("Deploy report", func() {
 		})
 
 		DescribeTable("applies once and keeps its result whatever the report fails on",
-			func(change func(src *terraform.Source)) {
+			func(change func(src *iac.Source)) {
 				src := source("deploy")
 				change(&src)
-				reporting := terraform.NewReporting(src)
+				reporting := iac.NewReporting(src)
 
 				for _, result := range []error{nil, fmt.Errorf("apply failed")} {
 					applies := 0
@@ -486,13 +486,13 @@ var _ = Describe("Deploy report", func() {
 				}
 				Expect(client.bodies).To(BeEmpty())
 			},
-			Entry("the client", func(src *terraform.Source) {
+			Entry("the client", func(src *iac.Source) {
 				src.GitLabAdapter = func(_ gitlab.MergeRequestReportConfig) (gitlab.ReportAdapter, error) {
 					return nil, fmt.Errorf("no client")
 				}
 			}),
-			Entry("the lookup", func(_ *terraform.Source) { client.err = fmt.Errorf("gitlab is down") }),
-			Entry("the note", func(_ *terraform.Source) { client.noteErr = fmt.Errorf("gitlab is down") }),
+			Entry("the lookup", func(_ *iac.Source) { client.err = fmt.Errorf("gitlab is down") }),
+			Entry("the note", func(_ *iac.Source) { client.noteErr = fmt.Errorf("gitlab is down") }),
 		)
 	})
 })

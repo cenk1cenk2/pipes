@@ -8,10 +8,10 @@ import (
 	"strings"
 
 	tfjson "github.com/hashicorp/terraform-json"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 )
 
-var reportLabels = terraform.Labels{
+var reportLabels = iac.Labels{
 	Target:      "State",
 	Outputs:     "Outputs",
 	ToolVersion: "Terraform version",
@@ -32,17 +32,17 @@ var mergeRequestReportActionOrder = []string{
 	"unknown",
 }
 
-func parseTerraformShowPlan(output []byte, metadata terraform.Metadata) (terraform.Report, error) {
+func parseTerraformShowPlan(output []byte, metadata iac.Metadata) (iac.Report, error) {
 	plan, err := decodeTerraformShowPlan(output)
 	if err != nil {
-		return terraform.Report{}, err
+		return iac.Report{}, err
 	}
 
 	metadata.ToolVersion = plan.TerraformVersion
 	metadata.PlanTime = plan.Timestamp
 	metadata.PlanSchema = plan.FormatVersion
 
-	resources := map[string][]terraform.Resource{}
+	resources := map[string][]iac.Resource{}
 	for _, change := range plan.ResourceChanges {
 		if change == nil || change.Change == nil {
 			continue
@@ -51,7 +51,7 @@ func parseTerraformShowPlan(output []byte, metadata terraform.Metadata) (terrafo
 		action := terraformChangeAction(change.Change.Actions)
 		moved := change.PreviousAddress != "" && change.PreviousAddress != change.Address
 
-		resource := terraform.Resource{
+		resource := iac.Resource{
 			Name:    change.Address,
 			Changes: resourceChanges(change.Change),
 		}
@@ -84,7 +84,7 @@ func parseTerraformShowPlan(output []byte, metadata terraform.Metadata) (terrafo
 			if importing.ID != "" {
 				details = append(details, "imported from "+importing.ID)
 			} else {
-				details = append(details, "imported by identity "+terraform.FormatValue(importing.Identity))
+				details = append(details, "imported by identity "+iac.FormatValue(importing.Identity))
 			}
 		}
 
@@ -103,7 +103,7 @@ func parseTerraformShowPlan(output []byte, metadata terraform.Metadata) (terrafo
 		resources[action] = append(resources[action], resource)
 	}
 
-	outputs := map[string][]terraform.Output{}
+	outputs := map[string][]iac.Output{}
 	for name, change := range plan.OutputChanges {
 		if change == nil {
 			continue
@@ -114,10 +114,10 @@ func parseTerraformShowPlan(output []byte, metadata terraform.Metadata) (terrafo
 			continue
 		}
 
-		outputs[action] = append(outputs[action], terraform.Output{Name: name})
+		outputs[action] = append(outputs[action], iac.Output{Name: name})
 	}
 
-	return terraform.Report{
+	return iac.Report{
 		Title:    "Terraform plan report",
 		Labels:   reportLabels,
 		Metadata: metadata,
@@ -181,40 +181,40 @@ func actionReason(change *tfjson.ResourceChange) string {
 			return "because resource does not use for_each"
 		}
 	case tfjson.ActionReasonDeleteBecauseCountIndex:
-		return fmt.Sprintf("because index [%s] is out of range for count", terraform.FormatValue(change.Index))
+		return fmt.Sprintf("because index [%s] is out of range for count", iac.FormatValue(change.Index))
 	case tfjson.ActionReasonDeleteBecauseEachKey:
-		return fmt.Sprintf("because key [%s] is not in for_each map", terraform.FormatValue(change.Index))
+		return fmt.Sprintf("because key [%s] is not in for_each map", iac.FormatValue(change.Index))
 	}
 
 	return ""
 }
 
 func mergeRequestReportActions(
-	resources map[string][]terraform.Resource,
-	outputs map[string][]terraform.Output,
-) []terraform.Action {
+	resources map[string][]iac.Resource,
+	outputs map[string][]iac.Output,
+) []iac.Action {
 	names := slices.Concat(slices.Collect(maps.Keys(resources)), slices.Collect(maps.Keys(outputs)))
 	slices.Sort(names)
 
-	actions := []terraform.Action{}
+	actions := []iac.Action{}
 	for _, name := range slices.Compact(names) {
-		action := terraform.Action{
+		action := iac.Action{
 			Action:    name,
 			Resources: slices.Clone(resources[name]),
 			Outputs:   slices.Clone(outputs[name]),
 		}
 
-		slices.SortFunc(action.Resources, func(left, right terraform.Resource) int {
+		slices.SortFunc(action.Resources, func(left, right iac.Resource) int {
 			return strings.Compare(left.Name, right.Name)
 		})
-		slices.SortFunc(action.Outputs, func(left, right terraform.Output) int {
+		slices.SortFunc(action.Outputs, func(left, right iac.Output) int {
 			return strings.Compare(left.Name, right.Name)
 		})
 
 		actions = append(actions, action)
 	}
 
-	terraform.SortActions(actions, mergeRequestReportActionOrder)
+	iac.SortActions(actions, mergeRequestReportActionOrder)
 
 	return actions
 }

@@ -7,6 +7,7 @@ import (
 type Pipe struct {
 	Package string
 	DryRun  bool
+	Tag     string
 }
 
 var P = &Pipe{}

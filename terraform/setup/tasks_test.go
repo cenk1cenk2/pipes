@@ -59,10 +59,10 @@ var _ = Describe("Terraform version", func() {
 })
 
 var _ = Describe("Terraform environment", func() {
-	run := func(cwd string) error {
+	run := func(cwd string, pluginCacheDir string) error {
 		GinkgoHelper()
 
-		*P = Pipe{}
+		*P = Pipe{PluginCacheDir: pluginCacheDir}
 		*C = Ctx{Cwd: cwd, Env: map[string]string{}}
 
 		return fixtures.Cli(fixtures.Runner(), tests.TaskListCli{
@@ -84,18 +84,16 @@ var _ = Describe("Terraform environment", func() {
 
 	It("creates the plugin cache directory terraform was pointed at", func() {
 		dir := filepath.Join(GinkgoT().TempDir(), "terraform", "plugins")
-		GinkgoT().Setenv("TF_PLUGIN_CACHE_DIR", dir)
 
-		Expect(run("")).To(Succeed())
+		Expect(run("", dir)).To(Succeed())
 
 		Expect(dir).To(BeADirectory())
 	})
 
 	It("creates a relative plugin cache directory under the working directory", func() {
 		cwd := GinkgoT().TempDir()
-		GinkgoT().Setenv("TF_PLUGIN_CACHE_DIR", filepath.Join(".terraform.d", "plugins"))
 
-		Expect(run(cwd)).To(Succeed())
+		Expect(run(cwd, filepath.Join(".terraform.d", "plugins"))).To(Succeed())
 
 		Expect(filepath.Join(cwd, ".terraform.d", "plugins")).To(BeADirectory())
 	})

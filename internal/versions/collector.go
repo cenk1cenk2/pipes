@@ -80,10 +80,12 @@ func (c *Collector) EnvironmentTask(tl *TaskList, out *[]string) *Task {
 				environ[key] = value
 			}
 
+			keys := slices.Sorted(maps.Keys(environ))
+
 			for _, name := range c.FromEnvironment {
 				prefix, wildcard := strings.CutSuffix(name, "*")
 
-				for _, key := range slices.Sorted(maps.Keys(environ)) {
+				for _, key := range keys {
 					if (wildcard && !strings.HasPrefix(key, prefix)) || (!wildcard && key != name) {
 						continue
 					}

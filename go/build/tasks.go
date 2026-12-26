@@ -148,7 +148,7 @@ func packages(tl *TaskList) *Task {
 					SetDir(module).
 					CaptureStdout(&output).
 					ShouldRunAfter(func(_ context.Context, c *Command) error {
-						for _, dir := range strings.Split(output, "\n") {
+						for dir := range strings.SplitSeq(output, "\n") {
 							if dir := strings.TrimSpace(dir); dir != "" {
 								C.Packages = append(C.Packages, dir)
 							}

@@ -104,6 +104,15 @@ func NewFlags(opts Options) []cli.Flag {
 		},
 
 		&cli.StringFlag{
+			Category:    CategoryGitLabMergeRequestReport,
+			Name:        "gitlab-mr-report.source-branch",
+			Sources:     cli.NewValueSourceChain(cli.EnvVar("CI_MERGE_REQUEST_SOURCE_BRANCH_NAME")),
+			Usage:       "Source branch of the merge request when the pipeline has no commit branch.",
+			Hidden:      true,
+			Destination: &opts.Destination.SourceBranch,
+		},
+
+		&cli.StringFlag{
 			Category: CategoryGitLabMergeRequestReport,
 			Name:     "gitlab-mr-report.default-branch",
 			Sources: cli.NewValueSourceChain(

@@ -117,11 +117,11 @@ var _ = Describe("Merge request report upsert", func() {
 	}
 
 	upsert := func() (*MergeRequestReportResult, error) {
-		return UpsertMergeRequestReport(context.Background(), notes, config, "report body")
+		return NewReportNote(notes, config).Upsert(context.Background(), "report body")
 	}
 
 	It("refuses to write without an identifier", func() {
-		_, err := UpsertMergeRequestReport(context.Background(), notes, MergeRequestReportConfig{}, "report body")
+		_, err := NewReportNote(notes, MergeRequestReportConfig{}).Upsert(context.Background(), "report body")
 		Expect(err).To(MatchError(ContainSubstring("identifier can not be empty")))
 		Expect(listedPages).To(BeEmpty())
 	})
@@ -197,12 +197,7 @@ var _ = Describe("Merge request report upsert", func() {
 		listing()
 		creating()
 
-		_, err := UpsertMergeRequestReport(
-			context.Background(),
-			notes,
-			config,
-			"report body\n\n"+marker,
-		)
+		_, err := NewReportNote(notes, config).Upsert(context.Background(), "report body\n\n"+marker)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(strings.Count(createdBody, marker)).To(Equal(1))
 	})

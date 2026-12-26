@@ -61,4 +61,18 @@ var Flags = []cli.Flag{
 		Value:       true,
 		Destination: &P.Install.Cache,
 	},
+
+	// corepack reads this itself, so it is hidden instead of offered as a setting.
+	&cli.StringFlag{
+		Category: CategoryNodeInstall,
+		Name:     "node.install.corepack-home",
+		Sources: cli.NewValueSourceChain(
+			cli.EnvVar("COREPACK_HOME"),
+		),
+		Usage:       "Directory corepack keeps the package manager versions in, where the unused ones are pruned.",
+		Required:    false,
+		Hidden:      true,
+		Value:       "",
+		Destination: &P.Install.CorepackHome,
+	},
 }

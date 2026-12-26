@@ -9,7 +9,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 )
 
 var _ = Describe("Pulumi plan merge request report", func() {
@@ -22,8 +22,8 @@ var _ = Describe("Pulumi plan merge request report", func() {
 		return data
 	}
 
-	metadata := func() terraform.Metadata {
-		return terraform.Metadata{
+	metadata := func() iac.Metadata {
+		return iac.Metadata{
 			Target:         "dev",
 			Cwd:            ".",
 			JobName:        "pulumi-preview",
@@ -41,7 +41,7 @@ var _ = Describe("Pulumi plan merge request report", func() {
 		})
 	}
 
-	resource := func(action terraform.Action, id string) terraform.Resource {
+	resource := func(action iac.Action, id string) iac.Resource {
 		GinkgoHelper()
 
 		for _, resource := range action.Resources {
@@ -52,10 +52,10 @@ var _ = Describe("Pulumi plan merge request report", func() {
 
 		Fail("resource not in action: " + id)
 
-		return terraform.Resource{}
+		return iac.Resource{}
 	}
 
-	create := terraform.ChangeCreate
+	create := iac.ChangeCreate
 
 	It("summarizes an unwrapped Pulumi plan without rendering secrets", func() {
 		report, err := parsePulumiPlanReport(readFixture("plan-unwrapped.json"), nil, metadata())
@@ -71,51 +71,51 @@ var _ = Describe("Pulumi plan merge request report", func() {
 		logs := resource(report.Actions[0], "urn:pulumi:dev::example::aws:s3/bucket:Bucket::logs")
 		Expect(logs.Name).To(Equal("aws:s3/bucket:Bucket/logs"))
 		// a secret is masked whether the plan holds its ciphertext or its plaintext.
-		Expect(logs.Changes).To(Equal([]terraform.Change{
+		Expect(logs.Changes).To(Equal([]iac.Change{
 			{Name: "acl", Action: create, After: `"private"`},
 			{Name: "region", Action: create, After: "[unknown]"},
-			{Name: "rules", Action: create, Children: []terraform.Change{
-				{Name: "[0]", Action: create, Children: []terraform.Change{
+			{Name: "rules", Action: create, Children: []iac.Change{
+				{Name: "[0]", Action: create, Children: []iac.Change{
 					{Name: "days", Action: create, After: "30"},
 					{Name: "name", Action: create, After: `"expire"`},
 				}},
 			}},
-			{Name: "tags", Action: create, Children: []terraform.Change{
+			{Name: "tags", Action: create, Children: []iac.Change{
 				{Name: "env", Action: create, After: `"dev"`},
 				{Name: "owner", Action: create, After: "[secret]"},
 			}},
 			{Name: "token", Action: create, After: "[secret]"},
 		}))
-		Expect(report.Actions[0].Outputs).To(ConsistOf(terraform.Output{
+		Expect(report.Actions[0].Outputs).To(ConsistOf(iac.Output{
 			Name:   "aws:s3/bucket:Bucket/logs",
 			Fields: []string{"bucketName"},
 		}))
 
 		Expect(report.Actions[1].Action).To(Equal("update"))
 		settings := resource(report.Actions[1], "urn:pulumi:dev::example::kubernetes:core/v1:ConfigMap::settings")
-		Expect(settings.Changes).To(Equal([]terraform.Change{
-			{Name: "data", Action: terraform.ChangeUpdate, Children: []terraform.Change{
-				{Name: "level", Action: terraform.ChangeUpdate, After: `"debug"`},
-				{Name: "password", Action: terraform.ChangeUpdate, After: "[secret]"},
+		Expect(settings.Changes).To(Equal([]iac.Change{
+			{Name: "data", Action: iac.ChangeUpdate, Children: []iac.Change{
+				{Name: "level", Action: iac.ChangeUpdate, After: `"debug"`},
+				{Name: "password", Action: iac.ChangeUpdate, After: "[secret]"},
 			}},
-			{Name: "immutable", Action: terraform.ChangeDelete},
+			{Name: "immutable", Action: iac.ChangeDelete},
 		}))
 
-		summary := terraform.Summarize(report)
-		Expect(summary).To(Equal(terraform.Summary{
+		summary := iac.Summarize(report)
+		Expect(summary).To(Equal(iac.Summary{
 			Create: 1,
 			Update: 1,
 			Delete: 0,
 		}))
 
-		Expect(terraform.RenderSummary(summary)).To(MatchJSON(`{
+		Expect(iac.RenderSummary(summary)).To(MatchJSON(`{
   "create": 1,
   "update": 1,
   "delete": 0
 }
 `))
 
-		body, err := terraform.RenderReport(report, terraform.DiffPlan)
+		body, err := iac.RenderReport(report, iac.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(body).To(ContainSubstring("## Pulumi preview report"))
 		Expect(body).To(ContainSubstring("| Stack | `dev` |"))
@@ -149,24 +149,24 @@ var _ = Describe("Pulumi plan merge request report", func() {
 		for _, action := range report.Actions {
 			worker := resource(action, "urn:pulumi:stage::example::aws:lambda/function:Function::worker")
 			Expect(worker.Name).To(Equal("aws:lambda/function:Function/worker"))
-			Expect(worker.Changes).To(Equal([]terraform.Change{
-				{Name: "environment", Action: terraform.ChangeUpdate, After: "[secret]"},
-				{Name: "runtime", Action: terraform.ChangeUpdate, After: `"nodejs22.x"`},
+			Expect(worker.Changes).To(Equal([]iac.Change{
+				{Name: "environment", Action: iac.ChangeUpdate, After: "[secret]"},
+				{Name: "runtime", Action: iac.ChangeUpdate, After: `"nodejs22.x"`},
 			}))
-			Expect(action.Outputs).To(ConsistOf(terraform.Output{
+			Expect(action.Outputs).To(ConsistOf(iac.Output{
 				Name:   "aws:lambda/function:Function/worker",
 				Fields: []string{"arn"},
 			}))
 		}
 
-		summary := terraform.Summarize(report)
-		Expect(summary).To(Equal(terraform.Summary{
+		summary := iac.Summarize(report)
+		Expect(summary).To(Equal(iac.Summary{
 			Create: 1,
 			Update: 0,
 			Delete: 1,
 		}))
 
-		body, err := terraform.RenderReport(report, terraform.DiffPlan)
+		body, err := iac.RenderReport(report, iac.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(body).To(ContainSubstring("Plan schema version"))
 		Expect(body).To(ContainSubstring("~ runtime: \"nodejs22.x\""))
@@ -244,22 +244,22 @@ var _ = Describe("Pulumi plan merge request report", func() {
 			"urn:pulumi:default::gitlab::gitlab:index/project:Project::project-265",
 			"urn:pulumi:default::gitlab::gitlab:index/tagProtection:TagProtection::tag-protection-265",
 			"urn:pulumi:default::gitlab::gitlab:index/branchProtection:BranchProtection::branch-protection-265",
-		), terraform.Metadata{Target: "default", JobName: "pulumi-preview"})
+		), iac.Metadata{Target: "default", JobName: "pulumi-preview"})
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(terraform.Summarize(report)).To(Equal(terraform.Summary{Create: 1, Delete: 4}))
+		Expect(iac.Summarize(report)).To(Equal(iac.Summary{Create: 1, Delete: 4}))
 
-		body, err := terraform.RenderReport(report, terraform.DiffUnified)
+		body, err := iac.RenderReport(report, iac.DiffUnified)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(body).To(Equal(string(readFixture("plan-retain.md"))))
 	})
 
 	DescribeTable("renders a preview without updates that change nothing as it always has",
 		func(name string) {
-			report, err := parsePulumiPlanReport(readFixture(name+".json"), nil, terraform.Metadata{Target: "dev", JobName: "pulumi-preview"})
+			report, err := parsePulumiPlanReport(readFixture(name+".json"), nil, iac.Metadata{Target: "dev", JobName: "pulumi-preview"})
 			Expect(err).NotTo(HaveOccurred())
 
-			body, err := terraform.RenderReport(report, terraform.DiffUnified)
+			body, err := iac.RenderReport(report, iac.DiffUnified)
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(body).To(Equal(string(readFixture(name + ".md"))))
@@ -304,7 +304,7 @@ var _ = Describe("Pulumi plan merge request report", func() {
 		Expect(resource(update, "urn:pulumi:dev::example::kubernetes:core/v1:ConfigMap::computed").HasPropertyChanges()).To(BeFalse())
 		Expect(resource(update, "urn:pulumi:dev::example::kubernetes:core/v1:ConfigMap::settings").HasPropertyChanges()).To(BeTrue())
 
-		body, err := terraform.RenderReport(report, terraform.DiffUnified)
+		body, err := iac.RenderReport(report, iac.DiffUnified)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(actionRows(body)).To(Equal([]string{
@@ -315,11 +315,11 @@ var _ = Describe("Pulumi plan merge request report", func() {
 		Expect(body).NotTo(ContainSubstring("secret-value"))
 		Expect(body).NotTo(ContainSubstring("secret-old-value"))
 
-		Expect(terraform.Summarize(report)).To(Equal(terraform.Summary{Update: 3, Delete: 1, UpdateWithoutPropertyChanges: 1}))
+		Expect(iac.Summarize(report)).To(Equal(iac.Summary{Update: 3, Delete: 1, UpdateWithoutPropertyChanges: 1}))
 	})
 
 	It("reports an imported resource as an import with only the changes the update makes and leaves the default provider out", func() {
-		report, err := parsePulumiPlanReport(readFixture("plan-import.json"), map[string]stateResource{}, terraform.Metadata{Target: "default", JobName: "pulumi-preview"})
+		report, err := parsePulumiPlanReport(readFixture("plan-import.json"), map[string]stateResource{}, iac.Metadata{Target: "default", JobName: "pulumi-preview"})
 		Expect(err).NotTo(HaveOccurred())
 
 		names := []string{}
@@ -331,18 +331,18 @@ var _ = Describe("Pulumi plan merge request report", func() {
 		project := "urn:pulumi:default::gitlab::gitlab:index/project:Project::project-11"
 		Expect(report.Actions[1].Resources).To(HaveLen(1))
 		Expect(resource(report.Actions[2], project).Detail).To(Equal("import"))
-		Expect(resource(report.Actions[2], project).Changes).To(Equal([]terraform.Change{
+		Expect(resource(report.Actions[2], project).Changes).To(Equal([]iac.Change{
 			{Name: "archiveOnDestroy", Action: create, After: "true"},
-			{Name: "resourceGroupDefaultProcessMode", Action: terraform.ChangeUpdate, After: `"oldest_first"`},
+			{Name: "resourceGroupDefaultProcessMode", Action: iac.ChangeUpdate, After: `"oldest_first"`},
 			{Name: "squashCommitTemplate", Action: create, After: "<<-EOT\n  %{title}\n\n  %{all_commits}\nEOT"},
 		}))
 
 		// an import without changes records no step at all.
 		Expect(resource(report.Actions[1], "urn:pulumi:default::gitlab::gitlab:index/project:Project::project-12").Changes).To(BeEmpty())
 
-		Expect(terraform.Summarize(report)).To(Equal(terraform.Summary{Create: 1, Update: 1}))
+		Expect(iac.Summarize(report)).To(Equal(iac.Summary{Create: 1, Update: 1}))
 
-		body, err := terraform.RenderReport(report, terraform.DiffUnified)
+		body, err := iac.RenderReport(report, iac.DiffUnified)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(body).To(Equal(string(readFixture("plan-import.md"))))
 	})
@@ -351,7 +351,7 @@ var _ = Describe("Pulumi plan merge request report", func() {
 		report, err := parsePulumiPlanReport(readFixture("plan-versioned.json"), nil, metadata())
 		Expect(err).NotTo(HaveOccurred())
 
-		body, err := terraform.RenderReport(report, terraform.DiffPlan)
+		body, err := iac.RenderReport(report, iac.DiffPlan)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(body).To(ContainSubstring("| `-/+ replace` | 1 | 1 |"))
@@ -384,14 +384,14 @@ var _ = Describe("Pulumi plan merge request report", func() {
 				},
 			}, nil)
 
-			Expect(changes).To(Equal([]terraform.Change{
+			Expect(changes).To(Equal([]iac.Change{
 				{Name: "members", Action: create, After: `["a", [secret]]`},
 				{Name: "role", Action: create, After: `"urn:pulumi:dev::example::aws:iam/role:Role::task"`},
 			}))
 		})
 
-		update := terraform.ChangeUpdate
-		remove := terraform.ChangeDelete
+		update := iac.ChangeUpdate
+		remove := iac.ChangeDelete
 
 		It("marks only the lines that changed in an update against the stack state", func() {
 			changes := resourceChanges(&apitype.GoalV1{
@@ -402,17 +402,17 @@ var _ = Describe("Pulumi plan merge request report", func() {
 				"policy": "path \"a\" {\n  capabilities = [\"read\"]\n}\n",
 			})
 
-			Expect(changes).To(Equal([]terraform.Change{{
+			Expect(changes).To(Equal([]iac.Change{{
 				Name:   "policy",
 				Action: update,
 				Before: "<<-EOT\n  path \"a\" {\n    capabilities = [\"read\"]\n  }\nEOT",
 				After:  "<<-EOT\n  path \"a\" {\n    capabilities = [\"read\"]\n  }\n  path \"b\" {\n    capabilities = [\"read\"]\n  }\nEOT",
 			}}))
 
-			body, err := terraform.RenderReport(terraform.Report{Title: "x", Actions: []terraform.Action{{
+			body, err := iac.RenderReport(iac.Report{Title: "x", Actions: []iac.Action{{
 				Action:    "update",
-				Resources: []terraform.Resource{{Name: "policy", Changes: changes}},
-			}}}, terraform.DiffPlan)
+				Resources: []iac.Resource{{Name: "policy", Changes: changes}},
+			}}}, iac.DiffPlan)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(
 				body,
@@ -426,8 +426,8 @@ var _ = Describe("Pulumi plan merge request report", func() {
 				}},
 			}, map[string]any{"data": map[string]any{"level": "info", "mode": "a", "old": "x"}})
 
-			Expect(changes).To(Equal([]terraform.Change{
-				{Name: "data", Action: update, Children: []terraform.Change{
+			Expect(changes).To(Equal([]iac.Change{
+				{Name: "data", Action: update, Children: []iac.Change{
 					{Name: "level", Action: update, Before: `"info"`, After: `"debug"`},
 					{Name: "old", Action: remove, Before: `"x"`},
 				}},
@@ -439,7 +439,7 @@ var _ = Describe("Pulumi plan merge request report", func() {
 				InputDiff: apitype.PlanDiffV1{Updates: map[string]any{"arn": computedValuePlaceholder}},
 			}, map[string]any{"arn": "arn:old"})
 
-			Expect(changes).To(Equal([]terraform.Change{
+			Expect(changes).To(Equal([]iac.Change{
 				{Name: "arn", Action: update, Before: `"arn:old"`, After: "[unknown]"},
 			}))
 		})
@@ -451,7 +451,7 @@ var _ = Describe("Pulumi plan merge request report", func() {
 				InputDiff: apitype.PlanDiffV1{Updates: map[string]any{"token": secret}},
 			}, map[string]any{"token": secret})
 
-			Expect(changes).To(Equal([]terraform.Change{{Name: "token", Action: update, After: "[secret]"}}))
+			Expect(changes).To(Equal([]iac.Change{{Name: "token", Action: update, After: "[secret]"}}))
 		})
 
 		It("writes a deleted property from the value the stack state holds", func() {
@@ -459,7 +459,7 @@ var _ = Describe("Pulumi plan merge request report", func() {
 				InputDiff: apitype.PlanDiffV1{Deletes: []string{"immutable", "unknown"}},
 			}, map[string]any{"immutable": true})
 
-			Expect(changes).To(Equal([]terraform.Change{
+			Expect(changes).To(Equal([]iac.Change{
 				{Name: "immutable", Action: remove, Before: "true"},
 				{Name: "unknown", Action: remove},
 			}))
@@ -472,7 +472,7 @@ var _ = Describe("Pulumi plan merge request report", func() {
 				"policies":   []any{"a"},
 			})
 
-			Expect(changes).To(Equal([]terraform.Change{
+			Expect(changes).To(Equal([]iac.Change{
 				{Name: "name", Action: remove, Before: `"keel-system/default"`},
 				{Name: "policies", Action: remove, Before: `["a"]`},
 			}))
@@ -483,7 +483,7 @@ var _ = Describe("Pulumi plan merge request report", func() {
 				InputDiff: apitype.PlanDiffV1{Updates: map[string]any{"runtime": "nodejs22.x"}},
 			}, nil)
 
-			Expect(changes).To(Equal([]terraform.Change{{Name: "runtime", Action: update, After: `"nodejs22.x"`}}))
+			Expect(changes).To(Equal([]iac.Change{{Name: "runtime", Action: update, After: `"nodejs22.x"`}}))
 		})
 
 		It("compares an update against the stack state once the imported resource is in it", func() {
@@ -492,7 +492,7 @@ var _ = Describe("Pulumi plan merge request report", func() {
 				InputDiff: apitype.PlanDiffV1{Adds: map[string]any{"ciConfigPath": ""}, Deletes: []string{"defaultBranch"}},
 			}, map[string]any{"defaultBranch": "main"})
 
-			Expect(changes).To(Equal([]terraform.Change{
+			Expect(changes).To(Equal([]iac.Change{
 				{Name: "ciConfigPath", Action: create, After: `""`},
 				{Name: "defaultBranch", Action: remove, Before: `"main"`},
 			}))

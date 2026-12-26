@@ -8,7 +8,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 )
 
 type parentIndex map[resource.URN]planNode
@@ -107,15 +107,15 @@ func reportLabel(value any) string {
 	return strings.Join(strings.Fields(label), " ")
 }
 
-func (parents parentIndex) path(urn resource.URN) []terraform.Parent {
-	var path []terraform.Parent
+func (parents parentIndex) path(urn resource.URN) []iac.Parent {
+	var path []iac.Parent
 	seen := map[resource.URN]bool{urn: true}
 	for parent := parents[urn].parent; parent.IsValid() && parent.Type() != resource.RootStackType; parent = parents[parent].parent {
 		if seen[parent] {
 			return nil
 		}
 		seen[parent] = true
-		path = append(path, terraform.Parent{Key: string(parent), Name: parents.name(parent)})
+		path = append(path, iac.Parent{Key: string(parent), Name: parents.name(parent)})
 	}
 	slices.Reverse(path)
 

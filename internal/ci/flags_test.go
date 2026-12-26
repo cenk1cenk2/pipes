@@ -6,13 +6,13 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"gitlab.kilic.dev/devops/pipes/internal/ci"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	"gitlab.kilic.dev/devops/pipes/tests/fixtures"
 )
 
 var _ = Describe("NewFlags", func() {
 	It("files them all under one category", func() {
-		metadata := terraform.Metadata{}
+		metadata := iac.Metadata{}
 
 		for _, flag := range ci.NewFlags(ci.Options{Destination: &metadata}) {
 			Expect(flag.(cli.CategorizableFlag).GetCategory()).To(Equal(ci.CategoryCI))
@@ -22,7 +22,7 @@ var _ = Describe("NewFlags", func() {
 	// the flags exist to fill the report metadata, so an unbound one leaves the
 	// report with a hole in it that nothing else fills.
 	It("binds every flag onto the given metadata", func() {
-		metadata := terraform.Metadata{}
+		metadata := iac.Metadata{}
 
 		for _, flag := range ci.NewFlags(ci.Options{Destination: &metadata}) {
 			//nolint:errcheck
@@ -33,7 +33,7 @@ var _ = Describe("NewFlags", func() {
 	// two pipes each register their own metadata, so one call handing back the flags
 	// of another would bind both onto whichever ran last.
 	It("builds a fresh set of flags per metadata", func() {
-		first, second := terraform.Metadata{}, terraform.Metadata{}
+		first, second := iac.Metadata{}, iac.Metadata{}
 
 		Expect(fixtures.Flag[*cli.StringFlag](ci.NewFlags(ci.Options{Destination: &first}), "ci.job-name").Destination).
 			To(BeIdenticalTo(&first.JobName))

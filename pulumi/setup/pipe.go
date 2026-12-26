@@ -9,6 +9,8 @@ import (
 type (
 	Pipe struct {
 		Cwd string `validate:"omitempty,dir"`
+		// Home is the Pulumi home of the job, empty when it sets none.
+		Home string
 	}
 
 	// Ctx is what New resolves; the values only land once the setup task list has run,

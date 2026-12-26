@@ -8,7 +8,7 @@ const (
 	CategoryHelmRegistry = "Helm Registry"
 )
 
-var Flags = registry.NewLoginFlags(registry.LoginFlagsOptions{
+var Flags = registry.NewFlags(registry.Options{
 	Category:    CategoryHelmRegistry,
 	Alias:       "HELM_LOGIN",
 	Destination: &P.Container,

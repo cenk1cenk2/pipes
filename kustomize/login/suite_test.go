@@ -1,4 +1,4 @@
-package terraform_test
+package login
 
 import (
 	"testing"
@@ -7,7 +7,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-func TestTerraform(t *testing.T) {
+func TestLogin(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "Terraform Report Suite")
+	RunSpecs(t, "Kustomize Login Suite")
 }

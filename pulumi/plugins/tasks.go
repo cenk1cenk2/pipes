@@ -1,11 +1,11 @@
 package plugins
 
 import (
+	"cmp"
 	"context"
 	json "encoding/json/v2"
 	"fmt"
-	"os"
-	"sort"
+	"slices"
 
 	"github.com/Masterminds/semver/v3"
 	. "github.com/cenk1cenk2/plumber/v7"
@@ -77,11 +77,7 @@ func Prune(tl *TaskList) *Task {
 }
 
 func home() string {
-	if home := setup.C.Env["PULUMI_HOME"]; home != "" {
-		return home
-	}
-
-	return os.Getenv("PULUMI_HOME")
+	return cmp.Or(setup.C.Env["PULUMI_HOME"], setup.P.Home)
 }
 
 // everything but the newest version of each kind and name is outdated, and a version
@@ -125,8 +121,8 @@ func Outdated(data []byte) ([]Plugin, error) {
 	for _, k := range order {
 		group := groups[k]
 
-		sort.SliceStable(group, func(i, j int) bool {
-			return group[i].version.GreaterThan(group[j].version)
+		slices.SortStableFunc(group, func(a parsed, b parsed) int {
+			return b.version.Compare(a.version)
 		})
 
 		for _, old := range group[1:] {

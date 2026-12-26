@@ -62,18 +62,18 @@ var _ = Describe("Report note selection", func() {
 	}
 
 	It("prefers the current marker over an earlier legacy note", func() {
-		note := selectMergeRequestReportNote(notes("stale\n"+legacy, "fresh\n"+current), current, []string{legacy})
+		note := selectMergeRequestReportNote(notes("stale\n"+legacy, "fresh\n"+current), []string{current, legacy})
 		Expect(note).NotTo(BeNil())
 		Expect(note.ID).To(Equal(int64(2)))
 	})
 
 	It("adopts a legacy note when the current marker is absent", func() {
-		note := selectMergeRequestReportNote(notes("unrelated", "stale\n"+legacy), current, []string{legacy})
+		note := selectMergeRequestReportNote(notes("unrelated", "stale\n"+legacy), []string{current, legacy})
 		Expect(note).NotTo(BeNil())
 		Expect(note.ID).To(Equal(int64(2)))
 	})
 
 	It("returns nothing when no marker matches", func() {
-		Expect(selectMergeRequestReportNote(notes("unrelated"), current, []string{legacy})).To(BeNil())
+		Expect(selectMergeRequestReportNote(notes("unrelated"), []string{current, legacy})).To(BeNil())
 	})
 })

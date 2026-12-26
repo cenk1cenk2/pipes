@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 )
 
-var reportLabels = terraform.Labels{
+var reportLabels = iac.Labels{
 	Target:      "Stack",
 	Outputs:     "Output properties",
 	ToolVersion: "Pulumi version",
@@ -23,7 +23,7 @@ var reportLabels = terraform.Labels{
 type (
 	actionAccumulator struct {
 		Action      string
-		Resources   map[string]terraform.Resource
+		Resources   map[string]iac.Resource
 		OutputNames map[string][]string
 	}
 )
@@ -59,10 +59,10 @@ var retainedSteps = []string{
 
 // state holds what the stack state last gave each resource by urn, and may be nil
 // when the state could not be read.
-func parsePulumiPlanReport(data []byte, state map[string]stateResource, metadata terraform.Metadata) (terraform.Report, error) {
+func parsePulumiPlanReport(data []byte, state map[string]stateResource, metadata iac.Metadata) (iac.Report, error) {
 	plan, planVersion, err := parsePulumiPlan(data)
 	if err != nil {
-		return terraform.Report{}, err
+		return iac.Report{}, err
 	}
 
 	metadata.ToolVersion = plan.Manifest.Version
@@ -155,7 +155,7 @@ func parsePulumiPlanReport(data []byte, state map[string]stateResource, metadata
 			if accumulator == nil {
 				accumulator = &actionAccumulator{
 					Action:      action,
-					Resources:   map[string]terraform.Resource{},
+					Resources:   map[string]iac.Resource{},
 					OutputNames: map[string][]string{},
 				}
 				accumulators[action] = accumulator
@@ -169,7 +169,7 @@ func parsePulumiPlanReport(data []byte, state map[string]stateResource, metadata
 		}
 	}
 
-	return terraform.Report{
+	return iac.Report{
 		Title:    "Pulumi preview report",
 		Labels:   reportLabels,
 		Metadata: metadata,
@@ -231,7 +231,7 @@ func resourceActions(resource apitype.ResourcePlanV1) []string {
 	return actions
 }
 
-func resourceSummary(urn string, plan apitype.ResourcePlanV1, old map[string]any) terraform.Resource {
+func resourceSummary(urn string, plan apitype.ResourcePlanV1, old map[string]any) iac.Resource {
 	resourceType := ""
 	name := ""
 
@@ -251,7 +251,7 @@ func resourceSummary(urn string, plan apitype.ResourcePlanV1, old map[string]any
 		}
 	}
 
-	return terraform.Resource{
+	return iac.Resource{
 		Name:    pulumiResourceName(resourceType, name),
 		Id:      urn,
 		Changes: resourceChanges(plan.Goal, old),
@@ -285,31 +285,31 @@ func resourceOutputNames(resource apitype.ResourcePlanV1) []string {
 	))
 }
 
-func buildPulumiPlanActions(accumulators map[string]*actionAccumulator) []terraform.Action {
-	actions := make([]terraform.Action, 0, len(accumulators))
+func buildPulumiPlanActions(accumulators map[string]*actionAccumulator) []iac.Action {
+	actions := make([]iac.Action, 0, len(accumulators))
 
 	for _, accumulator := range accumulators {
 		resources := slices.Collect(maps.Values(accumulator.Resources))
-		slices.SortFunc(resources, func(left, right terraform.Resource) int {
+		slices.SortFunc(resources, func(left, right iac.Resource) int {
 			return strings.Compare(left.Id, right.Id)
 		})
 
-		outputs := make([]terraform.Output, 0, len(accumulator.OutputNames))
+		outputs := make([]iac.Output, 0, len(accumulator.OutputNames))
 		for _, urn := range slices.Sorted(maps.Keys(accumulator.OutputNames)) {
-			outputs = append(outputs, terraform.Output{
+			outputs = append(outputs, iac.Output{
 				Name:   accumulator.Resources[urn].Name,
 				Fields: sortedUniqueStrings(accumulator.OutputNames[urn]),
 			})
 		}
 
-		actions = append(actions, terraform.Action{
+		actions = append(actions, iac.Action{
 			Action:    accumulator.Action,
 			Resources: resources,
 			Outputs:   outputs,
 		})
 	}
 
-	terraform.SortActions(actions, pulumiPlanActionOrder)
+	iac.SortActions(actions, pulumiPlanActionOrder)
 
 	return actions
 }

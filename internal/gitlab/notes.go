@@ -1,8 +1,6 @@
 package gitlab
 
 import (
-	"fmt"
-
 	clientgitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
 
@@ -30,20 +28,10 @@ type NotesAdapter interface {
 	) (*clientgitlab.Note, *clientgitlab.Response, error)
 }
 
-var _ NotesAdapter = (*clientgitlab.NotesService)(nil)
-
 // Dials only when a report is actually going to be written, so a pipe that never
 // reaches the report task never needs a token that parses.
 type NotesFactory func(config MergeRequestReportConfig) (NotesAdapter, error)
 
 func NewNotes(config MergeRequestReportConfig) (NotesAdapter, error) {
-	client, err := clientgitlab.NewClient(
-		config.Token,
-		clientgitlab.WithBaseURL(config.ApiUrl),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("create GitLab client: %w", err)
-	}
-
-	return client.Notes, nil
+	return newClient(config.Token, config.ApiUrl)
 }

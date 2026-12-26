@@ -5,7 +5,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 )
 
 var _ = Describe("Pulumi parents", func() {
@@ -23,17 +23,17 @@ var _ = Describe("Pulumi parents", func() {
 			"` + child + `":{"goal":{"parent":"` + parent + `","custom":true},"steps":["create"]},
 			"` + rule + `":{"goal":{"parent":"` + repo + `","custom":true},"steps":["create"]}
 		}}`)
-		report, err := parsePulumiPlanReport(plan, nil, terraform.Metadata{})
+		report, err := parsePulumiPlanReport(plan, nil, iac.Metadata{})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(terraform.Summarize(report)).To(Equal(terraform.Summary{Create: 2}))
-		note, err := terraform.RenderNote(report, "test", "abc")
+		Expect(iac.Summarize(report)).To(Equal(iac.Summary{Create: 2}))
+		note, err := iac.RenderNote(report, "test", "abc")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(note).NotTo(ContainSubstring("urn:pulumi:"))
 		Expect(note).NotTo(ContainSubstring("example:index:"))
 		Expect(note).To(ContainSubstring("Project/project-7</code> (2 resources)"))
 		Expect(note).To(MatchRegexp(`(?s)Repository/repo-7</code> \(1 resource\)</summary>\s*<details open>.*Rule/rule-7`))
 		Expect(strings.Count(note, "```diff")).To(Equal(2))
-		brief, err := terraform.RenderBrief(report)
+		brief, err := iac.RenderBrief(report)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(brief).To(MatchRegexp(`Project/project-7.*hook-7.*Repository/repo-7.*rule-7`))
 	})
@@ -44,13 +44,13 @@ var _ = Describe("Pulumi parents", func() {
 			repo:   {Custom: true, Parent: parent},
 			rule:   {Custom: true, Parent: repo, RetainOnDelete: true},
 		}
-		report, err := parsePulumiPlanReport([]byte(`{"resourcePlans":{"`+rule+`":{"steps":["delete"]}}}`), state, terraform.Metadata{})
+		report, err := parsePulumiPlanReport([]byte(`{"resourcePlans":{"`+rule+`":{"steps":["delete"]}}}`), state, iac.Metadata{})
 		Expect(err).NotTo(HaveOccurred())
-		brief, err := terraform.RenderBrief(report)
+		brief, err := iac.RenderBrief(report)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(strings.Count(brief, "1 retained on delete")).To(Equal(3))
 		Expect(brief).To(MatchRegexp(`Organization/org.*Project/project-7.*Repository/repo-7.*rule-7`))
-		note, err := terraform.RenderNote(report, "test", "abc")
+		note, err := iac.RenderNote(report, "test", "abc")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(strings.Count(note, "<details open>")).To(Equal(4))
 		Expect(strings.Count(note, "</details>")).To(Equal(4))
@@ -63,9 +63,9 @@ var _ = Describe("Pulumi parents", func() {
 			repo:   {Custom: true, Parent: parent},
 			rule:   {Custom: true, Parent: repo},
 		}
-		report, err := parsePulumiPlanReport([]byte(`{"resourcePlans":{"`+rule+`":{"steps":["delete"]}}}`), state, terraform.Metadata{})
+		report, err := parsePulumiPlanReport([]byte(`{"resourcePlans":{"`+rule+`":{"steps":["delete"]}}}`), state, iac.Metadata{})
 		Expect(err).NotTo(HaveOccurred())
-		note, err := terraform.RenderNote(report, "test", "abc")
+		note, err := iac.RenderNote(report, "test", "abc")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(strings.Count(note, "<details open>")).To(Equal(1))
 		Expect(note).To(ContainSubstring("Rule/rule-7"))
@@ -82,17 +82,17 @@ var _ = Describe("Pulumi parents", func() {
 			"` + parent + `":{"goal":{"custom":false},"steps":["same"]},
 			"` + child + `":{"steps":["delete"]},"` + child + `-2":{"steps":["delete"]}
 		}}`)
-		report, err := parsePulumiPlanReport(plan, state, terraform.Metadata{})
+		report, err := parsePulumiPlanReport(plan, state, iac.Metadata{})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(terraform.Summarize(report)).To(Equal(terraform.Summary{Delete: 2}))
-		note, err := terraform.RenderNote(report, "test", "abc")
+		Expect(iac.Summarize(report)).To(Equal(iac.Summary{Delete: 2}))
+		note, err := iac.RenderNote(report, "test", "abc")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(note).To(ContainSubstring("team/ &lt;demo&gt;"))
 		Expect(note).To(ContainSubstring("2 resources, 1 retained on delete"))
 		Expect(note).To(ContainSubstring("(#pipes-test-abc-delete-1-group)"))
 		Expect(note).To(ContainSubstring(`<a name="pipes-test-abc-delete-1-group">`))
 		Expect(strings.Count(note, "<details open>")).To(Equal(3))
-		brief, err := terraform.RenderBrief(report)
+		brief, err := iac.RenderBrief(report)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(brief).To(ContainSubstring("hook-7-2"))
 		Expect(brief).NotTo(ContainSubstring("<details"))
@@ -104,13 +104,13 @@ var _ = Describe("Pulumi parents", func() {
 			"` + parent + `":{"goal":{"parent":"` + stack + `","custom":false,"inputDiff":{"adds":{"reportLabel":"team/project"}}},"steps":["create"]},
 			"` + child + `":{"goal":{"parent":"` + parent + `","custom":true,"id":"7","structuredAliases":[{"NoParent":true}]},"steps":["same"]}
 		}}`)
-		report, err := parsePulumiPlanReport(plan, state, terraform.Metadata{})
+		report, err := parsePulumiPlanReport(plan, state, iac.Metadata{})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(report.Total()).To(Equal(1))
-		Expect(terraform.Summarize(report)).To(Equal(terraform.Summary{Create: 1}))
+		Expect(iac.Summarize(report)).To(Equal(iac.Summary{Create: 1}))
 		Expect(report.Actions[0].Resources[0].Name).To(Equal("team/project (example:index:Project/project-7)"))
 
-		note, err := terraform.RenderNote(report, "test", "abc")
+		note, err := iac.RenderNote(report, "test", "abc")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(note).To(ContainSubstring("- [1 component](#pipes-test-abc-create-1-components)"))
 		Expect(note).To(ContainSubstring("- <code>team/project (Project/project-7)</code>"))
@@ -121,12 +121,12 @@ var _ = Describe("Pulumi parents", func() {
 	It("reports an alias rename without property changes as a move", func() {
 		plan := `{"resourcePlans":{"urn:pulumi:dev::example::example:index:Hook::new-hook":{
 			"goal":{"custom":true,"structuredAliases":[{"Name":"hook-7"}]},"steps":["same"]}}}`
-		report, err := parsePulumiPlanReport([]byte(plan), map[string]stateResource{old: {Custom: true}}, terraform.Metadata{})
+		report, err := parsePulumiPlanReport([]byte(plan), map[string]stateResource{old: {Custom: true}}, iac.Metadata{})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(report.Total()).To(Equal(1))
 		Expect(report.Actions[0].Action).To(Equal("move"))
 		Expect(report.Actions[0].Resources[0].PreviousName).To(Equal("hook-7"))
-		Expect(terraform.Summarize(report)).To(Equal(terraform.Summary{}))
+		Expect(iac.Summarize(report)).To(Equal(iac.Summary{}))
 	})
 
 	It("keeps both sides of an aliased replacement together without inventing an import", func() {
@@ -137,26 +137,26 @@ var _ = Describe("Pulumi parents", func() {
 			"` + child + `":{"goal":{"parent":"` + parent + `","custom":true,"id":"7","structuredAliases":[{"NoParent":true}],
 				"inputDiff":{"updates":{"length":3}}},"steps":["create-replacement","replace"]}
 		}}`
-		report, err := parsePulumiPlanReport([]byte(plan), state, terraform.Metadata{})
+		report, err := parsePulumiPlanReport([]byte(plan), state, iac.Metadata{})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(report.Total()).To(Equal(1))
 		Expect(report.Actions[0].Action).To(Equal("replace"))
-		Expect(terraform.Summarize(report)).To(Equal(terraform.Summary{Create: 1, Delete: 1}))
+		Expect(iac.Summarize(report)).To(Equal(iac.Summary{Create: 1, Delete: 1}))
 		for _, action := range report.Actions {
 			row := action.Resources[0]
-			Expect(row.Parents).To(Equal([]terraform.Parent{{Key: parent, Name: "example:index:Project/project-7"}}))
+			Expect(row.Parents).To(Equal([]iac.Parent{{Key: parent, Name: "example:index:Project/project-7"}}))
 			Expect(row.Detail).To(ContainSubstring("retain on delete"))
 			Expect(row.Changes[0].Before).To(Equal("2"))
 		}
 
-		report, err = parsePulumiPlanReport([]byte(plan), nil, terraform.Metadata{})
+		report, err = parsePulumiPlanReport([]byte(plan), nil, iac.Metadata{})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(report.Total()).To(Equal(1))
 		Expect(report.Actions[0].Resources[0].Imported).To(BeFalse())
-		Expect(terraform.Summarize(report)).To(Equal(terraform.Summary{Create: 1, Delete: 1}))
+		Expect(iac.Summarize(report)).To(Equal(iac.Summary{Create: 1, Delete: 1}))
 
 		independent := strings.Replace(plan, `"delete-replaced"`, `"delete"`, 1)
-		report, err = parsePulumiPlanReport([]byte(independent), state, terraform.Metadata{})
+		report, err = parsePulumiPlanReport([]byte(independent), state, iac.Metadata{})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(report.Actions).To(HaveLen(2))
 		Expect(report.Actions[0].Action).To(Equal("replace"))

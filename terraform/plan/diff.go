@@ -9,23 +9,23 @@ import (
 
 	tfjson "github.com/hashicorp/terraform-json"
 	"gitlab.kilic.dev/devops/pipes/internal/markdown"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 )
 
 const (
-	sensitiveValue  = terraform.Marker("(sensitive value)")
-	knownAfterApply = terraform.Marker("(known after apply)")
+	sensitiveValue  = iac.Marker("(sensitive value)")
+	knownAfterApply = iac.Marker("(known after apply)")
 )
 
 // The markers are the pipe's own, so the renderer only learns to dim what this pipe
 // actually writes.
 func init() {
 	markdown.RegisterDiffLexer(
-		terraform.NoAttributeChanges,
+		iac.NoAttributeChanges,
 		string(sensitiveValue),
 		string(knownAfterApply),
 	)
-	terraform.RegisterUnknowns(knownAfterApply)
+	iac.RegisterUnknowns(knownAfterApply)
 }
 
 // One half of a change next to the masks Terraform ships with it. A mask mirrors the
@@ -132,7 +132,7 @@ type changeDiff struct {
 	replace map[string]bool
 }
 
-func resourceChanges(change *tfjson.Change) []terraform.Change {
+func resourceChanges(change *tfjson.Change) []iac.Change {
 	before := side{
 		value:     change.Before,
 		present:   change.Before != nil,
@@ -160,35 +160,35 @@ func resourceChanges(change *tfjson.Change) []terraform.Change {
 	return root.Children
 }
 
-func (d changeDiff) compare(name string, path []any, before side, after side) (terraform.Change, bool) {
+func (d changeDiff) compare(name string, path []any, before side, after side) (iac.Change, bool) {
 	switch {
 	case !before.present && !after.present:
-		return terraform.Change{}, false
+		return iac.Change{}, false
 	case !before.present:
-		return d.note(path, terraform.Expand(terraform.ChangeCreate, name, after.masked())), true
+		return d.note(path, iac.Expand(iac.ChangeCreate, name, after.masked())), true
 	case !after.present:
-		return d.note(path, terraform.Expand(terraform.ChangeDelete, name, before.masked())), true
+		return d.note(path, iac.Expand(iac.ChangeDelete, name, before.masked())), true
 	}
 
-	change := terraform.Change{Name: name, Action: terraform.ChangeUpdate}
+	change := iac.Change{Name: name, Action: iac.ChangeUpdate}
 
 	// a string holding a JSON document is compared as the document, as long as the
 	// other side is one as well or is not known yet.
 	if !before.isSensitive() && !after.isSensitive() {
-		if decoded, ok := terraform.DecodeJSON(before.value); ok {
-			if other, ok := terraform.DecodeJSON(after.value); ok {
+		if decoded, ok := iac.DecodeJSON(before.value); ok {
+			if other, ok := iac.DecodeJSON(after.value); ok {
 				before.value, after.value = decoded, other
-				change.Note = terraform.JSONEncoded
+				change.Note = iac.JSONEncoded
 			} else if after.isUnknown() {
 				before.value = decoded
-				change.Note = terraform.JSONEncoded
+				change.Note = iac.JSONEncoded
 			}
 		}
 	}
 
 	// a value only known after apply still shows the one it replaces attribute by
 	// attribute, each of them going the same way.
-	if after.isUnknown() && !before.isSensitive() && terraform.Expandable(before.value) {
+	if after.isUnknown() && !before.isSensitive() && iac.Expandable(before.value) {
 		switch beforeValue := before.value.(type) {
 		case map[string]any:
 			for _, key := range slices.Sorted(maps.Keys(beforeValue)) {
@@ -229,13 +229,13 @@ func (d changeDiff) compare(name string, path []any, before side, after side) (t
 		}
 
 		if len(change.Children) == 0 {
-			return terraform.Change{}, false
+			return iac.Change{}, false
 		}
 
 		return d.note(path, change), true
 	case []any:
 		afterValue, ok := after.value.([]any)
-		if !ok || opaque || (!terraform.Expandable(beforeValue) && !terraform.Expandable(afterValue)) {
+		if !ok || opaque || (!iac.Expandable(beforeValue) && !iac.Expandable(afterValue)) {
 			break
 		}
 
@@ -252,25 +252,25 @@ func (d changeDiff) compare(name string, path []any, before side, after side) (t
 		}
 
 		if len(change.Children) == 0 {
-			return terraform.Change{}, false
+			return iac.Change{}, false
 		}
 
 		return d.note(path, change), true
 	}
 
 	if !after.isUnknown() && before.isSensitive() == after.isSensitive() && reflect.DeepEqual(before.value, after.value) {
-		return terraform.Change{}, false
+		return iac.Change{}, false
 	}
 
-	change.Before = terraform.FormatValue(before.masked())
-	change.After = terraform.FormatValue(after.masked())
+	change.Before = iac.FormatValue(before.masked())
+	change.After = iac.FormatValue(after.masked())
 
 	return d.note(path, change), true
 }
 
-func (d changeDiff) note(path []any, change terraform.Change) terraform.Change {
+func (d changeDiff) note(path []any, change iac.Change) iac.Change {
 	if d.replace[joinPath(path)] {
-		change.Note = terraform.ForcesReplacement
+		change.Note = iac.ForcesReplacement
 	}
 
 	return change

@@ -20,39 +20,36 @@ func PlanReply(title string, branch string, body string) string {
 	return heading + "\n\n" + body
 }
 
-// Keeps the plan of a merge request in one plain note and returns the id of the
+// PlanDiscussion is the discussion a plan keeps on the one merge request of its
+// configuration. Only Upsert needs the identifier, since the apply that replies goes by
+// another one than the plan, or by none.
+type PlanDiscussion struct {
+	client ReportAdapter
+	config MergeRequestReportConfig
+}
+
+func NewPlanDiscussion(client ReportAdapter, config MergeRequestReportConfig) PlanDiscussion {
+	return PlanDiscussion{client: client, config: config}
+}
+
+// Upsert keeps the plan of a merge request in one plain note and returns the id of the
 // discussion the note roots. The preview of the merge request stays a plain note, since
 // a reply turns it into a resolvable thread that a required resolution would hold the
 // merge behind. Only the plan after the merge, which names its pipeline, starts the
 // thread: the preview it replaces is archived in a reply before it is overwritten.
-func UpsertPlanDiscussion(
-	ctx context.Context,
-	client ReportAdapter,
-	config MergeRequestReportConfig,
-	body string,
-	deployPipeline string,
-) (string, error) {
-	if config.Identifier == "" {
+func (d PlanDiscussion) Upsert(ctx context.Context, body string, deployPipeline string) (string, error) {
+	if d.config.Identifier == "" {
 		return "", fmt.Errorf("merge request report identifier can not be empty")
 	}
 
-	marker := mergeRequestReportMarker(config.Identifier)
+	markers := d.config.markers()
 	phase := previewMarker
 	if deployPipeline != "" {
 		phase = deploymentMarker(deployPipeline)
 	}
-	body = fmt.Sprintf("%s\n\n%s\n\n%s", strings.TrimRight(body, "\n"), phase, marker)
+	body = fmt.Sprintf("%s\n\n%s\n\n%s", strings.TrimRight(body, "\n"), phase, markers[0])
 
-	markers := []string{marker}
-	for _, legacy := range config.LegacyIdentifiers {
-		if legacy == "" || legacy == config.Identifier {
-			continue
-		}
-
-		markers = append(markers, mergeRequestReportMarker(legacy))
-	}
-
-	listed, err := listPlanDiscussions(ctx, client, config)
+	listed, err := d.list(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -82,18 +79,18 @@ func UpsertPlanDiscussion(
 		// archived first, since a failed reply after the update would lose the preview,
 		// while a retry after a failed update only archives it again.
 		if preview, ok := strings.CutSuffix(strings.TrimSpace(root.Body), previewMarker+"\n\n"+candidate); ok && deployPipeline != "" {
-			archive := PlanReply("Merge request preview", config.SourceBranch, escapeQuickActions(strings.TrimSpace(preview)))
-			if _, err := ReplyPlanDiscussion(ctx, client, config, discussion, archive); err != nil {
+			archive := PlanReply("Merge request preview", d.config.SourceBranch, escapeQuickActions(strings.TrimSpace(preview)))
+			if _, err := d.Reply(ctx, discussion, archive); err != nil {
 				return "", err
 			}
 		}
 
-		return discussion, updatePlanRoot(ctx, client, config, root.ID, body)
+		return discussion, d.updateRoot(ctx, root.ID, body)
 	}
 
-	created, _, err := client.CreateMergeRequestNote(
-		config.ProjectId,
-		config.MergeRequestIid,
+	created, _, err := d.client.CreateMergeRequestNote(
+		d.config.ProjectId,
+		d.config.MergeRequestIid,
 		&clientgitlab.CreateMergeRequestNoteOptions{
 			Body: new(body),
 		},
@@ -105,7 +102,7 @@ func UpsertPlanDiscussion(
 
 	// a created note does not carry the id of its discussion, so it is read back from the
 	// listing.
-	listed, err = listPlanDiscussions(ctx, client, config)
+	listed, err = d.list(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -125,20 +122,12 @@ func UpsertPlanDiscussion(
 // UpdateDeployment rewrites the root only while it names the pipeline of the deploy.
 // When linking the plan reply, the expected summary must still be there too: even an
 // apply of the same pipeline can have replaced it in the meantime.
-func UpdateDeployment(
-	ctx context.Context,
-	client ReportAdapter,
-	config MergeRequestReportConfig,
-	discussionID string,
-	pipeline string,
-	expected string,
-	body string,
-) error {
+func (d PlanDiscussion) UpdateDeployment(ctx context.Context, discussionID string, pipeline string, expected string, body string) error {
 	if discussionID == "" || pipeline == "" {
 		return nil
 	}
 
-	listed, err := listPlanDiscussions(ctx, client, config)
+	listed, err := d.list(ctx)
 	if err != nil {
 		return err
 	}
@@ -159,11 +148,11 @@ func UpdateDeployment(
 	if !found || !reportMarker.MatchString(marker) {
 		return nil
 	}
-	if expected != "" && (current != strings.TrimSpace(expected) || marker != mergeRequestReportMarker(config.Identifier)) {
+	if expected != "" && (current != strings.TrimSpace(expected) || marker != mergeRequestReportMarker(d.config.Identifier)) {
 		return nil
 	}
 
-	return updatePlanRoot(ctx, client, config, root.ID, strings.TrimSpace(body)+"\n\n"+phase+"\n\n"+marker)
+	return d.updateRoot(ctx, root.ID, strings.TrimSpace(body)+"\n\n"+phase+"\n\n"+marker)
 }
 
 const (
@@ -192,14 +181,14 @@ func planRoot(discussion *clientgitlab.Discussion) *clientgitlab.Note {
 	return root
 }
 
-func listPlanDiscussions(ctx context.Context, client ReportAdapter, config MergeRequestReportConfig) ([]*clientgitlab.Discussion, error) {
+func (d PlanDiscussion) list(ctx context.Context) ([]*clientgitlab.Discussion, error) {
 	listed := []*clientgitlab.Discussion{}
 	page := int64(1)
 
 	for {
-		discussions, response, err := client.ListMergeRequestDiscussions(
-			config.ProjectId,
-			config.MergeRequestIid,
+		discussions, response, err := d.client.ListMergeRequestDiscussions(
+			d.config.ProjectId,
+			d.config.MergeRequestIid,
 			&clientgitlab.ListMergeRequestDiscussionsOptions{
 				ListOptions: clientgitlab.ListOptions{
 					Page:    page,
@@ -224,10 +213,10 @@ func listPlanDiscussions(ctx context.Context, client ReportAdapter, config Merge
 	return listed, nil
 }
 
-func updatePlanRoot(ctx context.Context, client ReportAdapter, config MergeRequestReportConfig, id int64, body string) error {
-	if _, _, err := client.UpdateMergeRequestNote(
-		config.ProjectId,
-		config.MergeRequestIid,
+func (d PlanDiscussion) updateRoot(ctx context.Context, id int64, body string) error {
+	if _, _, err := d.client.UpdateMergeRequestNote(
+		d.config.ProjectId,
+		d.config.MergeRequestIid,
 		id,
 		&clientgitlab.UpdateMergeRequestNoteOptions{
 			Body: new(body),
@@ -285,20 +274,15 @@ func openingFence(line string) string {
 	return ""
 }
 
-func ReplyPlanDiscussion(
-	ctx context.Context,
-	client ReportAdapter,
-	config MergeRequestReportConfig,
-	discussionID string,
-	body string,
-) (int64, error) {
+// Reply adds the body to the discussion and returns the id of its note.
+func (d PlanDiscussion) Reply(ctx context.Context, discussionID string, body string) (int64, error) {
 	if discussionID == "" {
 		return 0, fmt.Errorf("merge request plan discussion id can not be empty")
 	}
 
-	note, _, err := client.AddMergeRequestDiscussionNote(
-		config.ProjectId,
-		config.MergeRequestIid,
+	note, _, err := d.client.AddMergeRequestDiscussionNote(
+		d.config.ProjectId,
+		d.config.MergeRequestIid,
 		discussionID,
 		&clientgitlab.AddMergeRequestDiscussionNoteOptions{
 			Body: new(body),

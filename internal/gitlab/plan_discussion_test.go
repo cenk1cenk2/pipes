@@ -87,7 +87,7 @@ var _ = Describe("Plan discussion", func() {
 				[]*clientgitlab.Discussion{individual("preview", 11, "preview\n\n"+marker)},
 			)
 
-			id, err := UpsertPlanDiscussion(context.Background(), client, config, "preview\n", "")
+			id, err := NewPlanDiscussion(client, config).Upsert(context.Background(), "preview\n", "")
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(id).To(Equal("preview"))
@@ -106,11 +106,11 @@ var _ = Describe("Plan discussion", func() {
 				ghttp.RespondWithJSONEncoded(http.StatusCreated, &clientgitlab.Note{ID: 12}),
 			))
 
-			id, err := UpsertPlanDiscussion(context.Background(), client, config, "merged", "42")
+			id, err := NewPlanDiscussion(client, config).Upsert(context.Background(), "merged", "42")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(id).To(Equal("preview"))
 
-			Expect(ReplyPlanDiscussion(context.Background(), client, config, id, "applied")).To(Equal(int64(12)))
+			Expect(NewPlanDiscussion(client, config).Reply(context.Background(), id, "applied")).To(Equal(int64(12)))
 			Expect(server.ReceivedRequests()).To(HaveLen(4))
 		})
 
@@ -126,14 +126,14 @@ var _ = Describe("Plan discussion", func() {
 			))
 			updates(11, "counts\n\n"+deploymentMarker("42")+"\n\n"+marker)
 
-			Expect(UpsertPlanDiscussion(context.Background(), client, config, "counts", "42")).To(Equal("preview"))
+			Expect(NewPlanDiscussion(client, config).Upsert(context.Background(), "counts", "42")).To(Equal("preview"))
 			Expect(server.ReceivedRequests()).To(HaveLen(3))
 		})
 
 		It("keeps the plan after the merge when the preview runs again", func() {
 			listing([]*clientgitlab.Discussion{individual("plan", 11, "counts\n\n"+deploymentMarker("42")+"\n\n"+marker)})
 
-			Expect(UpsertPlanDiscussion(context.Background(), client, config, "preview", "")).To(Equal("plan"))
+			Expect(NewPlanDiscussion(client, config).Upsert(context.Background(), "preview", "")).To(Equal("plan"))
 			Expect(server.ReceivedRequests()).To(HaveLen(1))
 		})
 
@@ -141,7 +141,7 @@ var _ = Describe("Plan discussion", func() {
 			listing([]*clientgitlab.Discussion{individual("plan", 11, "counts\n\n"+deploymentMarker("42")+"\n\n"+marker)})
 			updates(11, "newer\n\n"+deploymentMarker("43")+"\n\n"+marker)
 
-			Expect(UpsertPlanDiscussion(context.Background(), client, config, "newer", "43")).To(Equal("plan"))
+			Expect(NewPlanDiscussion(client, config).Upsert(context.Background(), "newer", "43")).To(Equal("plan"))
 			Expect(server.ReceivedRequests()).To(HaveLen(2))
 		})
 
@@ -152,7 +152,7 @@ var _ = Describe("Plan discussion", func() {
 			)
 			updates(11, "plan\n\n"+previewMarker+"\n\n"+marker)
 
-			Expect(UpsertPlanDiscussion(context.Background(), client, config, "plan", "")).To(Equal("current"))
+			Expect(NewPlanDiscussion(client, config).Upsert(context.Background(), "plan", "")).To(Equal("current"))
 		})
 
 		DescribeTable(
@@ -161,7 +161,7 @@ var _ = Describe("Plan discussion", func() {
 				listing([]*clientgitlab.Discussion{discussion})
 				updates(discussion.Notes[0].ID, "plan\n\n"+previewMarker+"\n\n"+marker)
 
-				Expect(UpsertPlanDiscussion(context.Background(), client, config, "plan", "")).To(Equal(discussion.ID))
+				Expect(NewPlanDiscussion(client, config).Upsert(context.Background(), "plan", "")).To(Equal(discussion.ID))
 			},
 			Entry("a deploy plan thread that already has replies", thread(
 				"deploy-planned",
@@ -189,7 +189,7 @@ var _ = Describe("Plan discussion", func() {
 			))
 			listing(append(unrelated, individual("plan", 44, "plan\n\n"+marker)))
 
-			Expect(UpsertPlanDiscussion(context.Background(), client, config, "plan", "")).To(Equal("plan"))
+			Expect(NewPlanDiscussion(client, config).Upsert(context.Background(), "plan", "")).To(Equal("plan"))
 			Expect(server.ReceivedRequests()).To(HaveLen(3))
 		})
 
@@ -201,7 +201,7 @@ var _ = Describe("Plan discussion", func() {
 			))
 			listing([]*clientgitlab.Discussion{})
 
-			_, err := UpsertPlanDiscussion(context.Background(), client, config, "plan", "")
+			_, err := NewPlanDiscussion(client, config).Upsert(context.Background(), "plan", "")
 
 			Expect(err).To(MatchError(ContainSubstring("plan note 11")))
 		})
@@ -212,14 +212,14 @@ var _ = Describe("Plan discussion", func() {
 				ghttp.RespondWith(http.StatusForbidden, `{"message":"403 Forbidden"}`),
 			))
 
-			_, err := UpsertPlanDiscussion(context.Background(), client, config, "plan", "")
+			_, err := NewPlanDiscussion(client, config).Upsert(context.Background(), "plan", "")
 
 			Expect(err).To(MatchError(ContainSubstring("list GitLab merge request discussions")))
 			Expect(server.ReceivedRequests()).To(HaveLen(1))
 		})
 
 		It("refuses a plan without an identifier to find it again by", func() {
-			_, err := UpsertPlanDiscussion(context.Background(), client, MergeRequestReportConfig{ProjectId: "3", MergeRequestIid: 7}, "plan", "")
+			_, err := NewPlanDiscussion(client, MergeRequestReportConfig{ProjectId: "3", MergeRequestIid: 7}).Upsert(context.Background(), "plan", "")
 
 			Expect(err).To(HaveOccurred())
 			Expect(server.ReceivedRequests()).To(BeEmpty())
@@ -236,7 +236,7 @@ var _ = Describe("Plan discussion", func() {
 			})
 			updates(11, "applied\n\n"+deploymentMarker("42")+"\n\n"+other)
 
-			Expect(UpdateDeployment(context.Background(), client, config, "plan", "42", "", "applied\n")).To(Succeed())
+			Expect(NewPlanDiscussion(client, config).UpdateDeployment(context.Background(), "plan", "42", "", "applied\n")).To(Succeed())
 			Expect(server.ReceivedRequests()).To(HaveLen(2))
 		})
 
@@ -245,7 +245,7 @@ var _ = Describe("Plan discussion", func() {
 			func(body string) {
 				listing([]*clientgitlab.Discussion{individual("plan", 11, body)})
 
-				Expect(UpdateDeployment(context.Background(), client, config, "plan", "42", "counts", "linked")).To(Succeed())
+				Expect(NewPlanDiscussion(client, config).UpdateDeployment(context.Background(), "plan", "42", "counts", "linked")).To(Succeed())
 				Expect(server.ReceivedRequests()).To(HaveLen(1))
 			},
 			Entry("another pipeline planned", "counts\n\n"+deploymentMarker("43")+"\n\n"+marker),
@@ -258,7 +258,7 @@ var _ = Describe("Plan discussion", func() {
 			func(body string) {
 				listing([]*clientgitlab.Discussion{individual("plan", 11, body)})
 
-				Expect(UpdateDeployment(context.Background(), client, config, "plan", "42", "", "applied")).To(Succeed())
+				Expect(NewPlanDiscussion(client, config).UpdateDeployment(context.Background(), "plan", "42", "", "applied")).To(Succeed())
 				Expect(server.ReceivedRequests()).To(HaveLen(1))
 			},
 			Entry("once a newer pipeline planned", "newer\n\n"+deploymentMarker("43")+"\n\n"+marker),
@@ -266,8 +266,22 @@ var _ = Describe("Plan discussion", func() {
 			Entry("when more than its marker follows the pipeline", "counts\n\n"+deploymentMarker("42")+"\n\n"+marker+"\n/merge"),
 		)
 
+		It("needs no identifier to rewrite the root and reply to it, which an apply does not have", func() {
+			apply := MergeRequestReportConfig{ProjectId: "3", MergeRequestIid: 7}
+			listing([]*clientgitlab.Discussion{individual("plan", 11, "counts\n\n"+deploymentMarker("42")+"\n\n"+marker)})
+			updates(11, "applied\n\n"+deploymentMarker("42")+"\n\n"+marker)
+			server.AppendHandlers(ghttp.CombineHandlers(
+				ghttp.VerifyRequest(http.MethodPost, discussions+"/plan/notes"),
+				ghttp.RespondWithJSONEncoded(http.StatusCreated, &clientgitlab.Note{ID: 12}),
+			))
+
+			Expect(NewPlanDiscussion(client, apply).UpdateDeployment(context.Background(), "plan", "42", "", "applied")).To(Succeed())
+			Expect(NewPlanDiscussion(client, apply).Reply(context.Background(), "plan", "applied")).To(Equal(int64(12)))
+			Expect(server.ReceivedRequests()).To(HaveLen(3))
+		})
+
 		It("asks nothing without a pipeline to match", func() {
-			Expect(UpdateDeployment(context.Background(), client, config, "plan", "", "", "applied")).To(Succeed())
+			Expect(NewPlanDiscussion(client, config).UpdateDeployment(context.Background(), "plan", "", "", "applied")).To(Succeed())
 			Expect(server.ReceivedRequests()).To(BeEmpty())
 		})
 	})
@@ -282,8 +296,8 @@ var _ = Describe("Plan discussion", func() {
 				))
 			}
 
-			Expect(ReplyPlanDiscussion(context.Background(), client, config, "thread", "failed")).To(Equal(int64(2)))
-			Expect(ReplyPlanDiscussion(context.Background(), client, config, "thread", "applied")).To(Equal(int64(2)))
+			Expect(NewPlanDiscussion(client, config).Reply(context.Background(), "thread", "failed")).To(Equal(int64(2)))
+			Expect(NewPlanDiscussion(client, config).Reply(context.Background(), "thread", "applied")).To(Equal(int64(2)))
 			Expect(server.ReceivedRequests()).To(HaveLen(2))
 		})
 
@@ -293,19 +307,19 @@ var _ = Describe("Plan discussion", func() {
 				ghttp.RespondWith(http.StatusNotFound, `{"message":"404 Not found"}`),
 			))
 
-			_, err := ReplyPlanDiscussion(context.Background(), client, config, "gone", "applied")
+			_, err := NewPlanDiscussion(client, config).Reply(context.Background(), "gone", "applied")
 			Expect(err).To(MatchError(ContainSubstring("gone")))
 		})
 
 		It("rejects a reply without a note id", func() {
 			server.AppendHandlers(ghttp.RespondWithJSONEncoded(http.StatusCreated, &clientgitlab.Note{}))
 
-			_, err := ReplyPlanDiscussion(context.Background(), client, config, "thread", "plan")
+			_, err := NewPlanDiscussion(client, config).Reply(context.Background(), "thread", "plan")
 			Expect(err).To(MatchError(ContainSubstring("no note id")))
 		})
 
 		It("refuses a reply without a discussion to post it in", func() {
-			_, err := ReplyPlanDiscussion(context.Background(), client, config, "", "applied")
+			_, err := NewPlanDiscussion(client, config).Reply(context.Background(), "", "applied")
 			Expect(err).To(HaveOccurred())
 			Expect(server.ReceivedRequests()).To(BeEmpty())
 		})

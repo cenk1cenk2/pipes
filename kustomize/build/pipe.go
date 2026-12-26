@@ -6,7 +6,7 @@ import (
 
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	"sigs.k8s.io/kustomize/kyaml/yaml"
 )
 
@@ -23,8 +23,8 @@ type (
 		TargetBranchSha    string
 		DiffBaseSha        string
 		MergeRequestReport gitlab.MergeRequestReportConfig
-		ReportMetadata     terraform.Metadata
-		ReportLog          terraform.LogConfig
+		ReportMetadata     iac.Metadata
+		ReportLog          iac.LogConfig
 	}
 
 	OverlayResult struct {

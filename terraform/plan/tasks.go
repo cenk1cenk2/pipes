@@ -8,7 +8,7 @@ import (
 
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	"gitlab.kilic.dev/devops/pipes/internal/shell"
 	"gitlab.kilic.dev/devops/pipes/internal/slack"
 	"gitlab.kilic.dev/devops/pipes/terraform/setup"
@@ -44,7 +44,7 @@ func terraformReportDiscriminators() []string {
 
 // ReportSource reads the saved plan back out, for the plan that saved it and the apply
 // that applies it alike.
-func ReportSource(p Pipe) terraform.Source {
+func ReportSource(p Pipe) iac.Source {
 	metadata := p.ReportMetadata
 	metadata.Target = terraformStateName()
 	metadata.Cwd = setup.C.Cwd
@@ -56,10 +56,10 @@ func ReportSource(p Pipe) terraform.Source {
 		summaryOutput = ""
 	}
 
-	return terraform.Source{
-		Read: func(ctx context.Context, t *Task) (terraform.Report, error) {
+	return iac.Source{
+		Read: func(ctx context.Context, t *Task) (iac.Report, error) {
 			if p.Plan.Output == "" {
-				return terraform.Report{}, fmt.Errorf("terraform plan output is required for the plan report")
+				return iac.Report{}, fmt.Errorf("terraform plan output is required for the plan report")
 			}
 
 			var output string
@@ -76,12 +76,12 @@ func ReportSource(p Pipe) terraform.Source {
 				CaptureStdout(&output)
 
 			if err := show.Run(ctx); err != nil {
-				return terraform.Report{}, err
+				return iac.Report{}, err
 			}
 
 			return parseTerraformShowPlan([]byte(output), metadata)
 		},
-		Summary:        terraform.Summarize,
+		Summary:        iac.Summarize,
 		SummaryOutput:  summaryOutput,
 		PlanOutput:     p.Plan.Output,
 		Cwd:            setup.C.Cwd,

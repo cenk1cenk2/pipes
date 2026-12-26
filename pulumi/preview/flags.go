@@ -5,11 +5,16 @@ import (
 	"github.com/urfave/cli/v3"
 	"gitlab.kilic.dev/devops/pipes/internal/ci"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	"gitlab.kilic.dev/devops/pipes/internal/slack"
 )
 
-const CategoryPulumiPreview = "Preview"
+const (
+	CategoryPulumiPreview = "Preview"
+
+	// DefaultPlan is the file the preview saves its plan to and the up reads it from.
+	DefaultPlan = "plan.json"
+)
 
 //revive:disable:line-length-limit
 
@@ -24,7 +29,7 @@ var Flags = CombineFlags(
 			),
 			Usage:       "Output file for pulumi plan.",
 			Required:    false,
-			Value:       "plan.json",
+			Value:       DefaultPlan,
 			Destination: &P.Plan,
 		},
 
@@ -43,6 +48,6 @@ var Flags = CombineFlags(
 	},
 	gitlab.NewFlags(gitlab.Options{Destination: &P.MergeRequestReport, Enabled: true}),
 	ci.NewFlags(ci.Options{Destination: &P.ReportMetadata}),
-	terraform.NewFlags(terraform.Options{Destination: &P.ReportLog}),
+	iac.NewFlags(iac.Options{Destination: &P.ReportLog}),
 	slack.NewFlags(slack.Options{Destination: &P.SlackReport}),
 )

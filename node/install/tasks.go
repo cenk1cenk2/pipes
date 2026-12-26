@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	. "github.com/cenk1cenk2/plumber/v7"
@@ -50,7 +51,7 @@ func clean(tl *TaskList) *Task {
 // Returns the directory corepack keeps the versions of the package manager in, which is
 // only ever a real directory below an explicit COREPACK_HOME.
 func corepack(name string) (string, bool) {
-	home := os.Getenv("COREPACK_HOME")
+	home := P.Install.CorepackHome
 	if home == "" {
 		return "", false
 	}
@@ -163,14 +164,9 @@ func prune(tl *TaskList) *Task {
 						return nil
 					}
 
-					matched := false
-					for _, entry := range entries {
-						if entry.IsDir() && entry.Name() == version {
-							matched = true
-							break
-						}
-					}
-					if !matched {
+					if !slices.ContainsFunc(entries, func(entry os.DirEntry) bool {
+						return entry.IsDir() && entry.Name() == version
+					}) {
 						return nil
 					}
 

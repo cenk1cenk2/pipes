@@ -1,7 +1,6 @@
-// Package terraform writes the GitLab artifacts:reports:terraform JSON, the job log
-// copy of the plan and the merge request note that goes with them. Pulumi previews
-// report through it too, since GitLab has no report kind of their own.
-package terraform
+// Package iac reports Terraform plans and Pulumi previews. Both use GitLab's
+// artifacts:reports:terraform format for the pipeline summary.
+package iac
 
 import (
 	"cmp"

@@ -19,8 +19,8 @@ var _ = Describe("Python publish", func() {
 
 	run := func(tag string, pipe Pipe, files ...string) error {
 		GinkgoHelper()
-		GinkgoT().Setenv("CI_COMMIT_TAG", tag)
 		*P = pipe
+		P.Tag = tag
 		*setup.C = setup.Ctx{Cwd: "projects/api", Env: map[string]string{"UV_PUBLISH_TOKEN": "secret"}}
 		runner = fixtures.Runner(tests.TestingCommandResponse{Match: func(cmd CommandInvocation) bool {
 			if cmd.Args[0] != "build" {

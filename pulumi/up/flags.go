@@ -6,6 +6,7 @@ import (
 	"gitlab.kilic.dev/devops/pipes/internal/ci"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/slack"
+	"gitlab.kilic.dev/devops/pipes/pulumi/preview"
 )
 
 const CategoryPulumiUp = "Up"
@@ -23,7 +24,7 @@ var Flags = CombineFlags(
 			),
 			Usage:       "Input file for pulumi plan.",
 			Required:    false,
-			Value:       "plan.json",
+			Value:       preview.DefaultPlan,
 			Destination: &P.Plan,
 		},
 	},

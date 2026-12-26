@@ -5,11 +5,16 @@ import (
 	"github.com/urfave/cli/v3"
 	"gitlab.kilic.dev/devops/pipes/internal/ci"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	"gitlab.kilic.dev/devops/pipes/internal/slack"
 )
 
-const CategoryPlan = "Plan"
+const (
+	CategoryPlan = "Plan"
+
+	// DefaultPlan is the file the plan is saved to and the apply reads it from.
+	DefaultPlan = "plan"
+)
 
 //revive:disable:line-length-limit
 
@@ -26,7 +31,7 @@ var Flags = CombineFlags(
 			),
 			Usage:       "Output file for terraform plan.",
 			Required:    false,
-			Value:       "plan",
+			Value:       DefaultPlan,
 			Destination: &P.Plan.Output,
 		},
 
@@ -85,5 +90,5 @@ var Flags = CombineFlags(
 	gitlab.NewFlags(gitlab.Options{Destination: &P.MergeRequestReport}),
 	slack.NewFlags(slack.Options{Destination: &P.SlackReport}),
 	ci.NewFlags(ci.Options{Destination: &P.ReportMetadata}),
-	terraform.NewFlags(terraform.Options{Destination: &P.ReportLog}),
+	iac.NewFlags(iac.Options{Destination: &P.ReportLog}),
 )

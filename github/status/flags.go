@@ -1,6 +1,7 @@
 package status
 
 import (
+	. "github.com/cenk1cenk2/plumber/v7"
 	"github.com/urfave/cli/v3"
 
 	"gitlab.kilic.dev/devops/pipes/github/client"
@@ -12,7 +13,7 @@ const (
 	CategoryStatus = "Status"
 )
 
-var Flags = append(client.NewFlags(client.Options{Destination: &P.App}), []cli.Flag{
+var Flags = CombineFlags(client.NewFlags(client.Options{Destination: &P.App}), []cli.Flag{
 	&cli.StringFlag{
 		Category: CategoryStatus,
 		Name:     "status.token",
@@ -100,4 +101,57 @@ var Flags = append(client.NewFlags(client.Options{Destination: &P.App}), []cli.F
 		Value:       "",
 		Destination: &P.Status.Description,
 	},
-}...)
+
+	// an empty variable still sets the flags above, so what they fall back to is read on its own.
+	&cli.StringFlag{
+		Category: CategoryStatus,
+		Name:     "status.fallback.token",
+		Sources: cli.NewValueSourceChain(
+			cli.EnvVar("GH_TOKEN"),
+		),
+		Usage:       "GitHub token to use when the status token is empty.",
+		Required:    false,
+		Hidden:      true,
+		Value:       "",
+		Destination: &P.Fallback.Token,
+	},
+
+	&cli.StringFlag{
+		Category: CategoryStatus,
+		Name:     "status.fallback.state",
+		Sources: cli.NewValueSourceChain(
+			cli.EnvVar("GITHUB_STATUS_REPORT"),
+		),
+		Usage:       "State to use when the status state is empty.",
+		Required:    false,
+		Hidden:      true,
+		Value:       "",
+		Destination: &P.Fallback.State,
+	},
+
+	&cli.StringFlag{
+		Category: CategoryStatus,
+		Name:     "status.fallback.sha",
+		Sources: cli.NewValueSourceChain(
+			cli.EnvVar("CI_COMMIT_SHA"),
+		),
+		Usage:       "Commit sha to use when the status sha is empty.",
+		Required:    false,
+		Hidden:      true,
+		Value:       "",
+		Destination: &P.Fallback.Sha,
+	},
+
+	&cli.StringFlag{
+		Category: CategoryStatus,
+		Name:     "status.fallback.target-url",
+		Sources: cli.NewValueSourceChain(
+			cli.EnvVar("CI_PIPELINE_URL"),
+		),
+		Usage:       "URL to use when the status target URL is empty.",
+		Required:    false,
+		Hidden:      true,
+		Value:       "",
+		Destination: &P.Fallback.TargetUrl,
+	},
+})

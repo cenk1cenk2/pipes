@@ -10,13 +10,13 @@ const (
 	CategoryTagsFromEnvironment = "Tags From Environment"
 )
 
-// EnvironmentOptions is what the flag of the environment source is built onto, so
+// Options is what the flag of the environment source is built onto, so
 // every pipe that publishes under a version reads it under the same name.
-type EnvironmentOptions struct {
+type Options struct {
 	Destination *[]string
 }
 
-func NewEnvironmentFlags(opts EnvironmentOptions) []cli.Flag {
+func NewFlags(opts Options) []cli.Flag {
 	return []cli.Flag{
 		&cli.StringSliceFlag{
 			Category:    CategoryTagsFromEnvironment,

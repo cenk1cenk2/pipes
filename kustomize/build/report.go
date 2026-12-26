@@ -13,10 +13,9 @@ import (
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/git"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/markdown"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	"gitlab.kilic.dev/devops/pipes/internal/report/manifest"
 	"gitlab.kilic.dev/devops/pipes/internal/report/patch"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
 	"gitlab.kilic.dev/devops/pipes/kustomize/setup"
 	"sigs.k8s.io/kustomize/api/konfig"
 )
@@ -31,7 +30,7 @@ var reportDiffLimit = 900_000
 type (
 	reportView struct {
 		Base           string
-		ReportMetadata terraform.Metadata
+		ReportMetadata iac.Metadata
 		Overlays       []overlayView
 		Files          patch.Section
 		Truncated      bool
@@ -140,7 +139,7 @@ func report(tl *TaskList) *Task {
 			if P.ReportLog.Enabled {
 				t.Log.Info("Generating the rendered manifest report.")
 
-				if err := markdown.Log(t.Log, body); err != nil {
+				if err := P.ReportLog.Markdown.Log(t.Log, body); err != nil {
 					return err
 				}
 			}
@@ -157,7 +156,7 @@ func report(tl *TaskList) *Task {
 				return err
 			}
 
-			upserted, err := gitlab.UpsertMergeRequestReport(ctx, notes, config, body)
+			upserted, err := gitlab.NewReportNote(notes, config).Upsert(ctx, body)
 			if err != nil {
 				return err
 			}

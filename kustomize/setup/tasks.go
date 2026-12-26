@@ -54,7 +54,8 @@ func resolve(tl *TaskList) *Task {
 					overlays = append(overlays, filepath.Join(cwd, path))
 				}
 
-				C.Overlays = slices.Compact(slices.Sorted(slices.Values(overlays)))
+				slices.Sort(overlays)
+				C.Overlays = slices.Compact(overlays)
 				t.Log.Debug(fmt.Sprintf("Using explicit overlay paths: %v", C.Overlays))
 
 				return nil

@@ -5,7 +5,7 @@ import (
 
 	. "github.com/cenk1cenk2/plumber/v7"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
-	"gitlab.kilic.dev/devops/pipes/internal/report/terraform"
+	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
 	"gitlab.kilic.dev/devops/pipes/internal/slack"
 	"gitlab.kilic.dev/devops/pipes/terraform/plan"
 )
@@ -20,11 +20,11 @@ type (
 		Apply
 		MergeRequestReport gitlab.MergeRequestReportConfig
 		SlackReport        slack.Config
-		ReportMetadata     terraform.Metadata
+		ReportMetadata     iac.Metadata
 	}
 
 	Ctx struct {
-		Report terraform.Reporting
+		Report iac.Reporting
 	}
 )
 
@@ -48,7 +48,7 @@ func New(p *Plumber) *TaskList {
 
 			// the validation is told of no merge request while its report is off, but the pipeline still is of one.
 			P.MergeRequestReport.MergeRequestIid = mergeRequest
-			C.Report = terraform.NewReporting(plan.ReportSource(plan.Pipe{
+			C.Report = iac.NewReporting(plan.ReportSource(plan.Pipe{
 				Plan:               plan.Plan{Output: P.Apply.Output},
 				MergeRequestReport: P.MergeRequestReport,
 				SlackReport:        P.SlackReport,
