@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -63,7 +61,9 @@ func build(tl *TaskList) *Task {
 						return fmt.Errorf("Can not find any binaries in the build of the project.")
 					}
 
-					C.Executables = executables
+					for _, executable := range executables {
+						t.Log.Info(fmt.Sprintf("Built binary: %s", executable))
+					}
 
 					return nil
 				}).
@@ -83,32 +83,6 @@ func selection() ([]string, error) {
 	}
 
 	return append([]string{"--profile", P.Profile}, target.Selection(args, "--profile")...), nil
-}
-
-func output(tl *TaskList) *Task {
-	return tl.CreateTask("output").
-		Set(func(_ context.Context, t *Task) error {
-			dir := P.Output
-			if !filepath.IsAbs(dir) {
-				dir = filepath.Join(setup.C.Cwd, dir)
-			}
-
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return fmt.Errorf("Can not create the output directory: %s -> %w", dir, err)
-			}
-
-			for _, executable := range C.Executables {
-				destination := filepath.Join(dir, filepath.Base(executable))
-
-				if err := copyExecutable(executable, destination); err != nil {
-					return err
-				}
-
-				t.Log.Info(fmt.Sprintf("Built binary: %s -> %s", executable, destination))
-			}
-
-			return nil
-		})
 }
 
 // Only the binary targets count, since a build that also compiles the tests reports
@@ -143,24 +117,4 @@ func executables(stdout string) ([]string, error) {
 	}
 
 	return found, nil
-}
-
-func copyExecutable(source string, destination string) error {
-	src, err := os.Open(source)
-	if err != nil {
-		return fmt.Errorf("Can not open the built binary: %s -> %w", source, err)
-	}
-	defer src.Close()
-
-	dst, err := os.OpenFile(destination, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
-	if err != nil {
-		return fmt.Errorf("Can not create the binary in the output directory: %s -> %w", destination, err)
-	}
-	defer dst.Close()
-
-	if _, err := io.Copy(dst, src); err != nil {
-		return fmt.Errorf("Can not copy the built binary: %s -> %s: %w", source, destination, err)
-	}
-
-	return dst.Close()
 }

@@ -62,7 +62,7 @@ func main() {
 				},
 				{
 					Name:        "build",
-					Description: "Build the binaries of the project and copy them into the output directory.",
+					Description: "Build the binaries of the project into the target directory of cargo.",
 					Flags:       CombineFlags(setup.Flags, login.Flags, build.Flags),
 					Action: func(_ context.Context, _ *cli.Command) error {
 						return p.RunJobs(CombineTaskLists(

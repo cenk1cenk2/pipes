@@ -58,16 +58,4 @@ var Flags = []cli.Flag{
 		Value:       "",
 		Destination: &P.Args,
 	},
-
-	&cli.StringFlag{
-		Category: CategoryBuild,
-		Name:     "rust.build.output",
-		Sources: cli.NewValueSourceChain(
-			cli.EnvVar("RUST_BUILD_OUTPUT"),
-		),
-		Usage:       "Directory the built binaries are copied to, relative to the working directory.",
-		Required:    false,
-		Value:       "dist",
-		Destination: &P.Output,
-	},
 }

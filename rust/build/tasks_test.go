@@ -43,7 +43,6 @@ var _ = Describe("Rust build", func() {
 		GinkgoHelper()
 
 		*P = pipe
-		*C = Ctx{}
 		*setup.C = setup.Ctx{Cwd: GinkgoT().TempDir(), Env: map[string]string{"CARGO_TARGET_DIR": target}}
 
 		return fixtures.Cli(runner, tests.TaskListCli{
@@ -59,19 +58,12 @@ var _ = Describe("Rust build", func() {
 
 	BeforeEach(func() {
 		target = GinkgoT().TempDir()
-
-		for _, file := range []string{filepath.Join("release", "web"), filepath.Join("release", "deps", "web-0123456789abcdef")} {
-			Expect(os.MkdirAll(filepath.Dir(filepath.Join(target, file)), 0o755)).To(Succeed())
-			Expect(os.WriteFile(filepath.Join(target, file), []byte(file), 0o755)).To(Succeed())
-		}
-
-		Expect(os.WriteFile(filepath.Join(target, ".pipe-rust-size"), []byte("1000000"), 0o600)).To(Succeed())
 	})
 
 	It("builds the selected binaries with the profile", func() {
 		runner := fixtures.Runner(clean, tests.TestingCommandResponse{Name: "cargo", Stdout: messages(target)})
 
-		Expect(run(runner, Pipe{Profile: "release", Packages: []string{"web"}, Binaries: []string{"web"}, Args: "--locked", Output: "dist"})).To(Succeed())
+		Expect(run(runner, Pipe{Profile: "release", Packages: []string{"web"}, Binaries: []string{"web"}, Args: "--locked"})).To(Succeed())
 
 		invocation, ok := runner.LastInvocation()
 		Expect(ok).To(BeTrue())
@@ -80,29 +72,10 @@ var _ = Describe("Rust build", func() {
 		Expect(invocation.Dir).To(Equal(setup.C.Cwd))
 	})
 
-	It("copies only the binaries into the output directory of the project", func() {
-		runner := fixtures.Runner(clean, tests.TestingCommandResponse{Name: "cargo", Stdout: messages(target)})
-
-		Expect(run(runner, Pipe{Profile: "release", Output: "dist"})).To(Succeed())
-
-		entries, err := os.ReadDir(filepath.Join(setup.C.Cwd, "dist"))
-		Expect(err).NotTo(HaveOccurred())
-		Expect(entries).To(HaveLen(1))
-		Expect(entries[0].Name()).To(Equal("web"))
-
-		info, err := entries[0].Info()
-		Expect(err).NotTo(HaveOccurred())
-		Expect(info.Mode().Perm() & 0o111).NotTo(BeZero())
-
-		contents, err := os.ReadFile(filepath.Join(setup.C.Cwd, "dist", "web"))
-		Expect(err).NotTo(HaveOccurred())
-		Expect(string(contents)).To(Equal(filepath.Join("release", "web")))
-	})
-
 	It("cleans the project out of the cached target directory before it builds the binaries", func() {
 		runner := fixtures.Runner(clean, tests.TestingCommandResponse{Name: "cargo", Stdout: messages(target)})
 
-		Expect(run(runner, Pipe{Profile: "ci", Args: "--target musl --locked", Output: "dist"})).To(Succeed())
+		Expect(run(runner, Pipe{Profile: "ci", Args: "--target musl --locked"})).To(Succeed())
 
 		invocations := runner.Invocations()
 		Expect(invocations).To(HaveLen(2))
@@ -111,8 +84,6 @@ var _ = Describe("Rust build", func() {
 	})
 
 	It("records the size of the target directory with the build in it", func() {
-		target = filepath.Join(GinkgoT().TempDir(), "target")
-
 		runner := fixtures.Runner(clean, tests.TestingCommandResponse{
 			Name: "cargo",
 			Match: func(_ CommandInvocation) bool {
@@ -124,16 +95,18 @@ var _ = Describe("Rust build", func() {
 			Stdout: messages(target),
 		})
 
-		Expect(run(runner, Pipe{Profile: "release", Output: "dist"})).To(Succeed())
+		Expect(run(runner, Pipe{Profile: "release"})).To(Succeed())
 
 		Expect(os.ReadFile(filepath.Join(target, ".pipe-rust-size"))).To(BeEquivalentTo("1000"))
 	})
 
 	It("fails a build that produces no binary", func() {
-		runner := fixtures.Runner(clean, tests.TestingCommandResponse{Name: "cargo", Stdout: `{"reason":"build-finished","success":true}` + "\n"})
+		harness := fmt.Sprintf(
+			`{"reason":"compiler-artifact","target":{"kind":["test"],"name":"web"},"executable":%q}`,
+			filepath.Join(target, "release", "deps", "web-0123456789abcdef"),
+		)
+		runner := fixtures.Runner(clean, tests.TestingCommandResponse{Name: "cargo", Stdout: harness + "\n"})
 
-		Expect(run(runner, Pipe{Profile: "release", Output: "dist"})).NotTo(Succeed())
-
-		Expect(filepath.Join(setup.C.Cwd, "dist")).NotTo(BeADirectory())
+		Expect(run(runner, Pipe{Profile: "release"})).NotTo(Succeed())
 	})
 })
