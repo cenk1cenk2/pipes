@@ -10,7 +10,7 @@ importers:
     dependencies:
       '@anolilab/multi-semantic-release':
         specifier: ^4.6.7
-        version: 4.6.9(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 4.6.9(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)
       '@cenk1cenk2/semantic-release-config':
         specifier: ^6.4.0
         version: 6.4.0(@semantic-release/core@1.0.0(supports-color@7.2.0))(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)
@@ -284,6 +284,28 @@ packages:
       smol-toml:
         optional: true
 
+  '@visulima/fs@7.0.6':
+    resolution: {integrity: sha512-5dRjUWNRhfgOW+4FKdrzY6v8mZISunxvOkiZXX+LW55rWh/glyo5bLJC5OPMqMNS6JmTbLRkRwT/opzBhqua7w==}
+    engines: {node: ^22.14.0 || >=24.10.0}
+    os: [darwin, linux, win32]
+    peerDependencies:
+      '@visulima/yaml': 2.0.1
+      ini: ^7.0.0
+      json5: ^2.2.3
+      jsonc-parser: ^3.3.1
+      smol-toml: ^1.8.1
+    peerDependenciesMeta:
+      '@visulima/yaml':
+        optional: true
+      ini:
+        optional: true
+      json5:
+        optional: true
+      jsonc-parser:
+        optional: true
+      smol-toml:
+        optional: true
+
   '@visulima/package@6.0.3':
     resolution: {integrity: sha512-twocd1uyEj5LYlQZ3M+0aiCKLG7VWKuYraTvDabD02FYcNCOMo39219ymoAkOQmHiubRz66JlBMzmV7E9uXWgQ==}
     engines: {node: ^22.14.0 || >=24.10.0}
@@ -298,8 +320,8 @@ packages:
     resolution: {integrity: sha512-4/JYuxyzAhHmoI49qBqQ60WkX7mjUiNYv2Z4WvIaV6iVdNjLwq2Xq8MmF/bWagb4aDo4oQg6Uhenv4woItkmAg==}
     engines: {node: ^22.14.0 || >=24.10.0}
 
-  agent-base@9.0.0:
-    resolution: {integrity: sha512-TQf59BsZnytt8GdJKLPfUZ54g/iaUL2OWDSFCCvMOhsHduDQxO8xC4PNeyIkVcA5KwL2phPSv0douC0fgWzmnA==}
+  agent-base@9.0.1:
+    resolution: {integrity: sha512-X+DyIGm74CngI4yfZLr3L5Ck5SoH2ItAXirT5iqP92UckAY4pCeTwRDTX+RclaCtO7WkTMP+OcHIHQ4qcDxPeA==}
     engines: {node: '>= 20'}
 
   aggregate-error@3.1.0:
@@ -690,16 +712,16 @@ packages:
   http-cache-semantics@4.3.0:
     resolution: {integrity: sha512-M5t5LlJpS1UHMjvwRQVdFHvPISGeLAxNcrWuJkeGh0KxsqCHZ1O3NXZU/8x7cD0BDcGW8kapxMKTvwlqrNkHkA==}
 
-  http-proxy-agent@9.1.0:
-    resolution: {integrity: sha512-2NxoveTT58mjYT4n3RPTEfCZGLMbidoO8XEieXfpSYxu+PQJ1qpx4ypwH6N+uF9twBPIvRRgvkvW5HUTYWENig==}
+  http-proxy-agent@9.1.1:
+    resolution: {integrity: sha512-8P1y4FT7Tu4IN+4xFiFS1tHsT5sT+jRL/RxFvNLc/Jj3fhLH195UOav5CwdzC9VGgOvjxa88yPbzrkmE+sQaAQ==}
     engines: {node: '>= 20'}
 
   http2-wrapper@2.2.4:
     resolution: {integrity: sha512-y5jx4isTOKEC5Hu1lswc+IxytGlqDmwF1qJtk9qIS8l1KVxuHO5g522UfmErt1H2pMcH/xq+KiFQUB8aVWIABA==}
     engines: {node: '>=10.19.0'}
 
-  https-proxy-agent@9.1.0:
-    resolution: {integrity: sha512-ag87y7cJJ9/3+GxFr8Oy4O5faDsGRGnBGsJj/YjOSsSx/5eadKLYTMPlzuR6obgoCDDm0abAAZitXXQkMOPSpA==}
+  https-proxy-agent@9.1.1:
+    resolution: {integrity: sha512-igOoinoVsf0R90H1SLF8wGERwPU316wY84YtLle2F1qJWt+syUowbhM2mEfuum0mrkKjhmv8Z0Nr9QWtXAyh+Q==}
     engines: {node: '>= 20'}
 
   human-signals@5.0.0:
@@ -1146,8 +1168,8 @@ packages:
   protocols@2.0.3:
     resolution: {integrity: sha512-gaiv+zX9aE5TKgY2+Oa4PbR1kIXiuyqfYsHMslaJwEVYFT3ItVSrIchFZGwQGdvD0UucVXlxB/7Uq/VjKVRVZA==}
 
-  proxy-agent-negotiate@1.1.0:
-    resolution: {integrity: sha512-N8IBcM3UgCVzz2L2Lqv8DVntDnnC8/hiV4nEDUPkqq72TPUgYWjQc+bdZlBPZK9LzPAvOY//gAt0S0DApoOXWQ==}
+  proxy-agent-negotiate@1.1.1:
+    resolution: {integrity: sha512-fkaDmvPmDRIOfY4K0yL8fa/o+Cs1OtPN6TL9W/vRB69Ez5X4Mi3oqAMAv0ZgMRx/dEU3Jj2du5B40lodq14IKA==}
     engines: {node: '>= 20'}
     peerDependencies:
       kerberos: ^2.0.0
@@ -1517,10 +1539,10 @@ snapshots:
 
   '@actions/io@3.0.2': {}
 
-  '@anolilab/multi-semantic-release@4.6.9(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@anolilab/multi-semantic-release@4.6.9(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
       '@semrel-extra/topo': 1.14.2
-      '@visulima/fs': 7.0.3(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
+      '@visulima/fs': 7.0.6(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
       '@visulima/path': 5.0.1
       cosmiconfig: 10.0.1
       debug: 4.4.3(supports-color@7.2.0)
@@ -1553,7 +1575,7 @@ snapshots:
       '@actions/core': 3.0.1
       '@anolilab/rc': 4.0.11
       '@semantic-release/error': 4.0.0
-      '@visulima/fs': 7.0.3(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
+      '@visulima/fs': 7.0.6(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
       '@visulima/package': 6.0.3(ini@7.0.0)
       '@visulima/path': 5.0.1
       debug: 4.4.3(supports-color@7.2.0)
@@ -1792,8 +1814,8 @@ snapshots:
       aggregate-error: 5.1.0
       debug: 4.4.3(supports-color@7.2.0)
       dir-glob: 3.0.1
-      http-proxy-agent: 9.1.0(supports-color@7.2.0)
-      https-proxy-agent: 9.1.0(supports-color@7.2.0)
+      http-proxy-agent: 9.1.1(supports-color@7.2.0)
+      https-proxy-agent: 9.1.1(supports-color@7.2.0)
       issue-parser: 7.0.2
       lodash-es: 4.18.1
       mime: 4.1.2
@@ -1885,6 +1907,14 @@ snapshots:
       ini: 7.0.0
       json5: 2.2.3
 
+  '@visulima/fs@7.0.6(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)':
+    dependencies:
+      '@visulima/path': 5.0.1
+    optionalDependencies:
+      '@visulima/yaml': 2.0.0
+      ini: 7.0.0
+      json5: 2.2.3
+
   '@visulima/package@6.0.3(ini@7.0.0)':
     dependencies:
       '@antfu/install-pkg': 2.1.0
@@ -1902,7 +1932,7 @@ snapshots:
 
   '@visulima/yaml@2.0.0': {}
 
-  agent-base@9.0.0: {}
+  agent-base@9.0.1: {}
 
   aggregate-error@3.1.0:
     dependencies:
@@ -2290,11 +2320,11 @@ snapshots:
 
   http-cache-semantics@4.3.0: {}
 
-  http-proxy-agent@9.1.0(supports-color@7.2.0):
+  http-proxy-agent@9.1.1(supports-color@7.2.0):
     dependencies:
-      agent-base: 9.0.0
+      agent-base: 9.0.1
       debug: 4.4.3(supports-color@7.2.0)
-      proxy-agent-negotiate: 1.1.0
+      proxy-agent-negotiate: 1.1.1
     transitivePeerDependencies:
       - kerberos
       - supports-color
@@ -2304,11 +2334,11 @@ snapshots:
       quick-lru: 5.1.1
       resolve-alpn: 1.2.1
 
-  https-proxy-agent@9.1.0(supports-color@7.2.0):
+  https-proxy-agent@9.1.1(supports-color@7.2.0):
     dependencies:
-      agent-base: 9.0.0
+      agent-base: 9.0.1
       debug: 4.4.3(supports-color@7.2.0)
-      proxy-agent-negotiate: 1.1.0
+      proxy-agent-negotiate: 1.1.1
     transitivePeerDependencies:
       - kerberos
       - supports-color
@@ -2610,7 +2640,7 @@ snapshots:
 
   protocols@2.0.3: {}
 
-  proxy-agent-negotiate@1.1.0: {}
+  proxy-agent-negotiate@1.1.1: {}
 
   queue-microtask@1.2.3: {}
 
