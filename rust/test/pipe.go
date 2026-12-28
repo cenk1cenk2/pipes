@@ -37,6 +37,7 @@ func New(p *Plumber) *TaskList {
 				target.Reset(tl).Job(),
 				test(tl).Job(),
 				target.Clean(tl, selection).Job(),
+				target.Record(tl).Job(),
 			)
 		})
 }

@@ -19,6 +19,13 @@ import (
 var _ = Describe("Rust build", func() {
 	var target string
 
+	clean := tests.TestingCommandResponse{
+		Name: "cargo",
+		Match: func(invocation CommandInvocation) bool {
+			return invocation.Args[0] == "clean"
+		},
+	}
+
 	messages := func(target string) string {
 		GinkgoHelper()
 
@@ -62,19 +69,19 @@ var _ = Describe("Rust build", func() {
 	})
 
 	It("builds the selected binaries with the profile", func() {
-		runner := fixtures.Runner(tests.TestingCommandResponse{Name: "cargo", Stdout: messages(target)})
+		runner := fixtures.Runner(clean, tests.TestingCommandResponse{Name: "cargo", Stdout: messages(target)})
 
 		Expect(run(runner, Pipe{Profile: "release", Packages: []string{"web"}, Binaries: []string{"web"}, Args: "--locked", Output: "dist"})).To(Succeed())
 
-		Expect(runner.Invocations()).NotTo(BeEmpty())
-		invocation := runner.Invocations()[0]
+		invocation, ok := runner.LastInvocation()
+		Expect(ok).To(BeTrue())
 		Expect(invocation.Name).To(Equal("cargo"))
 		Expect(invocation.Args).To(Equal([]string{"build", "--profile", "release", "--message-format=json-render-diagnostics", "--package", "web", "--bin", "web", "--locked"}))
 		Expect(invocation.Dir).To(Equal(setup.C.Cwd))
 	})
 
 	It("copies only the binaries into the output directory of the project", func() {
-		runner := fixtures.Runner(tests.TestingCommandResponse{Name: "cargo", Stdout: messages(target)})
+		runner := fixtures.Runner(clean, tests.TestingCommandResponse{Name: "cargo", Stdout: messages(target)})
 
 		Expect(run(runner, Pipe{Profile: "release", Output: "dist"})).To(Succeed())
 
@@ -92,20 +99,38 @@ var _ = Describe("Rust build", func() {
 		Expect(string(contents)).To(Equal(filepath.Join("release", "web")))
 	})
 
-	It("cleans the project out of the cached target directory after it copied the binaries", func() {
-		runner := fixtures.Runner(tests.TestingCommandResponse{Name: "cargo", Stdout: messages(target)})
+	It("cleans the project out of the cached target directory before it builds the binaries", func() {
+		runner := fixtures.Runner(clean, tests.TestingCommandResponse{Name: "cargo", Stdout: messages(target)})
 
-		Expect(run(runner, Pipe{Profile: "ci", Args: "--target musl", Output: "dist"})).To(Succeed())
-
-		Expect(filepath.Join(setup.C.Cwd, "dist", "web")).To(BeAnExistingFile())
+		Expect(run(runner, Pipe{Profile: "ci", Args: "--target musl --locked", Output: "dist"})).To(Succeed())
 
 		invocations := runner.Invocations()
 		Expect(invocations).To(HaveLen(2))
-		Expect(invocations[1].Args).To(Equal([]string{"clean", "--workspace", "--profile", "ci", "--target", "musl"}))
+		Expect(invocations[0].Args).To(Equal([]string{"clean", "--workspace", "--profile", "ci", "--target", "musl", "--locked"}))
+		Expect(invocations[1].Args).To(ContainElement("build"))
+	})
+
+	It("records the size of the target directory with the build in it", func() {
+		target = filepath.Join(GinkgoT().TempDir(), "target")
+
+		runner := fixtures.Runner(clean, tests.TestingCommandResponse{
+			Name: "cargo",
+			Match: func(_ CommandInvocation) bool {
+				Expect(os.MkdirAll(filepath.Join(target, "release"), 0o755)).To(Succeed())
+				Expect(os.WriteFile(filepath.Join(target, "release", "web"), []byte(strings.Repeat("x", 1000)), 0o755)).To(Succeed())
+
+				return true
+			},
+			Stdout: messages(target),
+		})
+
+		Expect(run(runner, Pipe{Profile: "release", Output: "dist"})).To(Succeed())
+
+		Expect(os.ReadFile(filepath.Join(target, ".pipe-rust-size"))).To(BeEquivalentTo("1000"))
 	})
 
 	It("fails a build that produces no binary", func() {
-		runner := fixtures.Runner(tests.TestingCommandResponse{Name: "cargo", Stdout: `{"reason":"build-finished","success":true}` + "\n"})
+		runner := fixtures.Runner(clean, tests.TestingCommandResponse{Name: "cargo", Stdout: `{"reason":"build-finished","success":true}` + "\n"})
 
 		Expect(run(runner, Pipe{Profile: "release", Output: "dist"})).NotTo(Succeed())
 

@@ -97,10 +97,18 @@ func Clean(tl *TaskList, args func() ([]string, error)) *Task {
 			return nil
 		}).
 		ShouldRunAfter(func(ctx context.Context, t *Task) error {
-			if err := t.RunCommandJobAsJobSequence(ctx); err != nil {
-				return err
-			}
+			return t.RunCommandJobAsJobSequence(ctx)
+		})
+}
 
+// Record writes the size Reset compares against, once per clean build. It has to run after
+// cargo compiled, since the size of an empty directory makes every later run start over.
+func Record(tl *TaskList) *Task {
+	return tl.CreateTask("record").
+		ShouldDisable(func(_ *Task) bool {
+			return setup.C.Env["CARGO_TARGET_DIR"] == ""
+		}).
+		Set(func(_ context.Context, t *Task) error {
 			file := filepath.Join(setup.C.Env["CARGO_TARGET_DIR"], marker)
 
 			if _, err := os.Stat(file); err == nil {
@@ -121,7 +129,9 @@ func Clean(tl *TaskList, args func() ([]string, error)) *Task {
 }
 
 // Selection returns the arguments of a build that select what it compiles, in the way cargo
-// clean spells them. The flag of the profile differs between the commands.
+// clean spells them. The flag of the profile differs between the commands. cargo clean
+// resolves the workspace too, so without the lockfile flags it updates a stale lockfile and
+// a locked build after it passes.
 func Selection(args []string, profile string) []string {
 	selection := []string{}
 
@@ -135,6 +145,10 @@ func Selection(args []string, profile string) []string {
 		switch flag {
 		case "--release", "-r":
 			selection = append(selection, "--release")
+
+			continue
+		case "--locked", "--offline", "--frozen":
+			selection = append(selection, flag)
 
 			continue
 		case profile:
