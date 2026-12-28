@@ -37,9 +37,11 @@ func New(p *Plumber) *TaskList {
 		Set(func(tl *TaskList) Job {
 			return JobSequence(
 				target.Reset(tl).Job(),
-				build(tl).Job(),
-				output(tl).Job(),
+				// Cleaning after the build removes the binaries from the target directory.
 				target.Clean(tl, selection).Job(),
+				build(tl).Job(),
+				target.Record(tl).Job(),
+				output(tl).Job(),
 			)
 		})
 }

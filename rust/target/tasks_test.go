@@ -36,6 +36,7 @@ var _ = Describe("Rust target", func() {
 							return JobSequence(
 								Reset(tl).Job(),
 								Clean(tl, func() ([]string, error) { return []string{"--release"}, nil }).Job(),
+								Record(tl).Job(),
 							)
 						})
 				},
@@ -118,7 +119,8 @@ var _ = Describe("Rust target", func() {
 		},
 		Entry("nothing", "--workspace --all-features", "--profile", ""),
 		Entry("release", "--workspace -r", "--profile", "--release"),
-		Entry("profile and targets", "--profile ci --target a --target=b --locked", "--profile", "--profile ci --target a --target b"),
+		Entry("profile and targets", "--profile ci --target a --target=b --all-features", "--profile", "--profile ci --target a --target b"),
+		Entry("the restrictions on the lockfile and the network", "--workspace --locked --offline --frozen", "--profile", "--locked --offline --frozen"),
 		Entry("the cargo profile of nextest", "--profile ci --cargo-profile=release", "--cargo-profile", "--profile release"),
 		Entry("arguments of the harness", "--workspace -- --release", "--profile", ""),
 	)
