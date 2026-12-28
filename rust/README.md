@@ -124,7 +124,7 @@ Run the tests of the project with cargo or nextest.
 
 ### `pipe-rust build`
 
-Build the binaries of the project and copy them into the output directory.
+Build the binaries of the project into the target directory of cargo.
 
 `pipe-rust build [FLAGS]`
 
@@ -138,7 +138,6 @@ Build the binaries of the project and copy them into the output directory.
 | `$RUST_BUILD_PACKAGES` | Packages of the workspace to build. Leave empty to build the default members of the workspace. | `string[]` |  |
 | `$RUST_BUILD_BINARIES` | Binaries to build. Leave empty to build every binary of the selected packages. | `string[]` |  |
 | `$RUST_BUILD_ARGS` | Arguments to append to the build command. | `string` |  |
-| `$RUST_BUILD_OUTPUT` | Directory the built binaries are copied to, relative to the working directory. | `string` | `"dist"` |
 
 <details>
 <summary>Login</summary>

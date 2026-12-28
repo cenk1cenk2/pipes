@@ -13,20 +13,12 @@ type (
 		Packages []string
 		Binaries []string
 		Args     string
-		Output   string `validate:"required"`
-	}
-
-	Ctx struct {
-		// Executables are the binaries cargo reported for the build, wherever the
-		// profile, the target and the target directory placed them.
-		Executables []string
 	}
 )
 
 var TL = TaskList{}
 
 var P = &Pipe{}
-var C = &Ctx{}
 
 func New(p *Plumber) *TaskList {
 	return TL.New(p).
@@ -41,7 +33,6 @@ func New(p *Plumber) *TaskList {
 				target.Clean(tl, selection).Job(),
 				build(tl).Job(),
 				target.Record(tl).Job(),
-				output(tl).Job(),
 			)
 		})
 }
