@@ -12,8 +12,8 @@ importers:
         specifier: ^4.6.7
         version: 4.6.9(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)
       '@cenk1cenk2/semantic-release-config':
-        specifier: ^6.4.0
-        version: 6.4.0(@semantic-release/core@1.0.0(supports-color@7.2.0))(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)
+        specifier: ^6.5.0
+        version: 6.5.0(@semantic-release/core@1.0.0(supports-color@7.2.0))(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)
       '@semantic-release/changelog':
         specifier: ^8.0.0
         version: 8.0.0(@semantic-release/core@1.0.0(supports-color@7.2.0))
@@ -83,8 +83,8 @@ packages:
     resolution: {integrity: sha512-k1kpe/n+l8pQW3pgxjRZQbnesfk1DSQpVV7pQ98VEe0EtK4LD79cFg576z6epzA/5WsKv5Gm866TD2tkH2+kvA==}
     engines: {node: '>=6.9.0'}
 
-  '@cenk1cenk2/semantic-release-config@6.4.0':
-    resolution: {integrity: sha512-zc1KfxtaPF4r8SKpVXVJU9fD2CYABhfH1eJs7VbFaYKev7ZMvvHgTlXqwrvUNorOQrtPDerPnaFrFsFeOONIQQ==}
+  '@cenk1cenk2/semantic-release-config@6.5.0':
+    resolution: {integrity: sha512-6yR4300IR71QPvGVILCE62peKpRZsWMzr2uN2m2P2UjnV9Q6sJIaWlJv9LmIWdmLEGJrkiIIYai0u0l0mEdVZg==}
     peerDependencies:
       '@semantic-release/core': '>= 1'
       semantic-release: '>= 26.0.2'
@@ -1606,7 +1606,7 @@ snapshots:
 
   '@babel/helper-validator-identifier@7.29.20': {}
 
-  '@cenk1cenk2/semantic-release-config@6.4.0(@semantic-release/core@1.0.0(supports-color@7.2.0))(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@cenk1cenk2/semantic-release-config@6.5.0(@semantic-release/core@1.0.0(supports-color@7.2.0))(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
       '@anolilab/semantic-release-pnpm': 8.1.41(@visulima/yaml@2.0.0)(json5@2.2.3)(supports-color@7.2.0)
       '@semantic-release/changelog': 8.0.0(@semantic-release/core@1.0.0(supports-color@7.2.0))
