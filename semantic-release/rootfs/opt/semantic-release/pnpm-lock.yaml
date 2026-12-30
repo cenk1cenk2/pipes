@@ -625,8 +625,8 @@ packages:
     resolution: {integrity: sha512-2kCCtc+JvcZ86IGAz3Z2Y0A1baIz9fL31pH/0S1IqZr9Iwnjq8izfPtrCyQKO6TLMPELLsQMre7VDqeIKCsHkA==}
     engines: {node: '>=18'}
 
-  form-data-encoder@4.1.0:
-    resolution: {integrity: sha512-G6NsmEW15s0Uw9XnCg+33H3ViYRyiM0hMrMhhqQOR8NFc5GhYrI+6I3u7OTw7b91J2g8rtvMBZJDbcGb2YUniw==}
+  form-data-encoder@4.1.1:
+    resolution: {integrity: sha512-GeWpdr7K8/3aAo+gMf9T5k7jNcvJC2eCYkSFKduDKNDDkYKtS5ArxoPg/NvBnH/qPnnrJ08C+NA8a15NkkTCUw==}
     engines: {node: '>= 18'}
 
   formdata-node@6.0.3:
@@ -829,8 +829,8 @@ packages:
     resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
     hasBin: true
 
-  js-yaml@5.6.1:
-    resolution: {integrity: sha512-4JvNA7WykflevZVCbqF7eXF6rlAf6MJnjaHtglP4ZL5IILblKtqDvlrQPoGZ9UayRXn+C8SRMCMj7YV7YJlPrw==}
+  js-yaml@5.6.2:
+    resolution: {integrity: sha512-sdRI1lX9CcF2TGbGBgpzy7A4+IBwOKVtasPmXuU/L/vrW2IJABgSUpsZu0+N1OoSSsIgarWLaFCR7VvqQv2/5w==}
     hasBin: true
 
   json-parse-better-errors@1.0.2:
@@ -2102,7 +2102,7 @@ snapshots:
   cosmiconfig@10.0.1:
     dependencies:
       env-paths: 2.2.1
-      js-yaml: 5.6.1
+      js-yaml: 5.6.2
 
   cross-spawn@7.1.2:
     dependencies:
@@ -2233,7 +2233,7 @@ snapshots:
       semver-regex: 4.0.5
       super-regex: 1.1.0
 
-  form-data-encoder@4.1.0: {}
+  form-data-encoder@4.1.1: {}
 
   formdata-node@6.0.3: {}
 
@@ -2288,7 +2288,7 @@ snapshots:
       cacheable-lookup: 7.0.0
       cacheable-request: 13.0.19
       decompress-response: 10.0.0
-      form-data-encoder: 4.1.0
+      form-data-encoder: 4.1.1
       http2-wrapper: 2.2.4
       keyv: 5.6.0
       lowercase-keys: 3.0.0
@@ -2414,7 +2414,7 @@ snapshots:
     dependencies:
       argparse: 2.0.1
 
-  js-yaml@5.6.1:
+  js-yaml@5.6.2:
     dependencies:
       argparse: 3.0.5
 
