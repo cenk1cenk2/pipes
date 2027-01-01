@@ -10,7 +10,7 @@ importers:
     dependencies:
       '@anolilab/multi-semantic-release':
         specifier: ^4.6.9
-        version: 4.6.9(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 4.7.0(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)
       '@cenk1cenk2/semantic-release-config':
         specifier: ^6.5.0
         version: 6.5.0(@semantic-release/core@1.0.0(supports-color@7.2.0))(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)
@@ -56,8 +56,8 @@ packages:
   '@actions/io@3.0.2':
     resolution: {integrity: sha512-nRBchcMM+QK1pdjO7/idu86rbJI5YHUKCvKs0KxnSYbVe3F51UfGxuZX4Qy/fWlp6l7gWFwIkrOzN+oUK03kfw==}
 
-  '@anolilab/multi-semantic-release@4.6.9':
-    resolution: {integrity: sha512-+haKDLVjeo2Rp3mbvyvrjbPDG6s01Os2cuqgo+XfR8Eor5IX6hB7KMA60otMMwKXq7gMv70PT+jwhKmrngotqg==}
+  '@anolilab/multi-semantic-release@4.7.0':
+    resolution: {integrity: sha512-M2J5pX/Bu3yw0jXFWT+wTTn78p34pcTdMeQK1uWpLqgtSMxKgJ9lQjgDOnf/4/+oS1s+Zw7zj3TeTxkht2VfRQ==}
     engines: {node: ^22.14.0 || >=24.10.0}
     os: [darwin, linux, win32]
     hasBin: true
@@ -720,8 +720,8 @@ packages:
     resolution: {integrity: sha512-y5jx4isTOKEC5Hu1lswc+IxytGlqDmwF1qJtk9qIS8l1KVxuHO5g522UfmErt1H2pMcH/xq+KiFQUB8aVWIABA==}
     engines: {node: '>=10.19.0'}
 
-  https-proxy-agent@9.1.1:
-    resolution: {integrity: sha512-igOoinoVsf0R90H1SLF8wGERwPU316wY84YtLle2F1qJWt+syUowbhM2mEfuum0mrkKjhmv8Z0Nr9QWtXAyh+Q==}
+  https-proxy-agent@9.1.2:
+    resolution: {integrity: sha512-cYk565KB7W670JX2z21B5gMFQv7I01Rhv5yY6RcZSY6Zbv/D0mLkFKuB2meQw0yDfZdQyQLPZWRhgstUmhICPw==}
     engines: {node: '>= 20'}
 
   human-signals@5.0.0:
@@ -1089,8 +1089,8 @@ packages:
     resolution: {integrity: sha512-U1etNYuMJoIz3ZXSrrySFjsXQTWOx2/jdi86L+2pRvph/qMKL6sbcCYdH23fqsbm8TH2Gn0OybpT4eSFlCVHww==}
     engines: {node: '>=4'}
 
-  package-manager-detector@1.10.0:
-    resolution: {integrity: sha512-FlC7wr4YYRfVyk1E3u3qwi7Vh6qVvPowYkHQSDEoSKCN0o0F7w0TzNfJSBb/1rwEQbU3c96Exx/2vMYiCIx+wQ==}
+  package-manager-detector@1.11.0:
+    resolution: {integrity: sha512-HiGyGKQTLCkHDhTaAMMoxs72r4UeUPJrglRSTrj8QBCFcIQFJVU2jaEt2dMnZbiDFtg/ADjTjQRoXlX2uCrLEg==}
 
   parse-json@4.0.0:
     resolution: {integrity: sha512-aOIos8bujGN93/8Ox/jPLh7RwVnPEysynVFE+fQZyg6jKELEHwzgKdLRFHUgXJL6kylijVSBC4BvN9OmsB48Rw==}
@@ -1539,7 +1539,7 @@ snapshots:
 
   '@actions/io@3.0.2': {}
 
-  '@anolilab/multi-semantic-release@4.6.9(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@anolilab/multi-semantic-release@4.7.0(ini@7.0.0)(json5@2.2.3)(semantic-release@26.0.3(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
       '@semrel-extra/topo': 1.14.2
       '@visulima/fs': 7.0.6(@visulima/yaml@2.0.0)(ini@7.0.0)(json5@2.2.3)
@@ -1595,7 +1595,7 @@ snapshots:
 
   '@antfu/install-pkg@2.1.0':
     dependencies:
-      package-manager-detector: 1.10.0
+      package-manager-detector: 1.11.0
       tinyexec: 1.6.0
 
   '@babel/code-frame@7.29.20':
@@ -1815,7 +1815,7 @@ snapshots:
       debug: 4.4.3(supports-color@7.2.0)
       dir-glob: 3.0.1
       http-proxy-agent: 9.1.1(supports-color@7.2.0)
-      https-proxy-agent: 9.1.1(supports-color@7.2.0)
+      https-proxy-agent: 9.1.2(supports-color@7.2.0)
       issue-parser: 7.0.2
       lodash-es: 4.18.1
       mime: 4.1.2
@@ -2334,7 +2334,7 @@ snapshots:
       quick-lru: 5.1.1
       resolve-alpn: 1.2.1
 
-  https-proxy-agent@9.1.1(supports-color@7.2.0):
+  https-proxy-agent@9.1.2(supports-color@7.2.0):
     dependencies:
       agent-base: 9.0.1
       debug: 4.4.3(supports-color@7.2.0)
@@ -2578,7 +2578,7 @@ snapshots:
 
   p-try@1.0.0: {}
 
-  package-manager-detector@1.10.0: {}
+  package-manager-detector@1.11.0: {}
 
   parse-json@4.0.0:
     dependencies:
