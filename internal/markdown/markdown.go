@@ -47,15 +47,13 @@ var style = ansi.StyleConfig{
 	H6:   ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Prefix: ""}},
 	Code: ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Color: new("3")}},
 	// a code block sits under the line that opens its folded section. Chroma only takes
-	// hex colors and matches them against a table of its own, so these are the entries
-	// of its sixteen color table rather than the indexes used above; anything else is
-	// dropped rather than approximated.
+	// hex colors, so use its sixteen-color table directly to keep operations distinct.
 	CodeBlock: ansi.StyleCodeBlock{
 		StyleBlock: ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{BlockSuffix: "\n"}, Indent: new(uint(2))},
 		Chroma: &ansi.Chroma{
 			GenericInserted:   ansi.StylePrimitive{Color: new("#007f00")},
 			GenericDeleted:    ansi.StylePrimitive{Color: new("#7f0000")},
-			GenericSubheading: ansi.StylePrimitive{Color: new("#7f7fe0")},
+			GenericSubheading: ansi.StylePrimitive{Color: new("#7f7f00")},
 			GenericStrong:     ansi.StylePrimitive{Color: new("#ff0000"), Bold: new(true)},
 			GenericEmph:       ansi.StylePrimitive{Color: new("#ff00ff")},
 			Keyword:           ansi.StylePrimitive{Color: new("#0000ff")},
