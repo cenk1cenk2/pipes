@@ -8,6 +8,7 @@ import (
 	"gitlab.kilic.dev/devops/pipes/internal/git"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/markdown"
+	"gitlab.kilic.dev/devops/pipes/internal/slack"
 )
 
 const (
@@ -298,6 +299,10 @@ var Flags = CombineFlags(
 	},
 	git.NewFlags(git.Options{Destination: &P.Refs}),
 	gitlab.NewFlags(gitlab.Options{Destination: &P.MergeRequestReport}),
+	slack.NewFlags(slack.Options{
+		Destination: &P.SlackReport,
+		Usage:       "Post the files a publish synced and its merge request to Slack after a merge to the protected default branch, and again once that merge request is merged into it. Requires GitLab API access. Webhooks only post the file counts.",
+	}),
 	ci.NewFlags(ci.Options{Destination: &P.ReportMetadata}),
 	markdown.NewFlags(markdown.Options{Destination: &P.Markdown}),
 )

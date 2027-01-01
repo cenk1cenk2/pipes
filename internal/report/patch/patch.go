@@ -5,6 +5,12 @@ import (
 	"strings"
 )
 
+const (
+	ActionCreate = "create"
+	ActionUpdate = "update"
+	ActionDelete = "delete"
+)
+
 var fenceRun = regexp.MustCompile("`{3,}")
 
 type (
@@ -100,6 +106,20 @@ func Previous(diff string) string {
 	}
 
 	return header
+}
+
+// What the change does to the file, where a rename updates it.
+func Action(diff string) string {
+	_, body, _ := strings.Cut(diff, "\n")
+
+	switch {
+	case strings.HasPrefix(body, "new file mode "):
+		return ActionCreate
+	case strings.HasPrefix(body, "deleted file mode "):
+		return ActionDelete
+	}
+
+	return ActionUpdate
 }
 
 // The name above the section already says which file it is, so only what git marks

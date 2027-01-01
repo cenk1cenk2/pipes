@@ -127,6 +127,27 @@ var _ = Describe("Slack message", func() {
 		)))))
 	})
 
+	It("names what it counts and opens the merge request that carries it from the last button", func() {
+		mergeRequest := Link{Label: "Sync !1", URL: "https://gitlab.test/-/merge_requests/1"}
+		message := encode(Message{
+			Title:          "Git sync",
+			Resources:      "update: 1",
+			ResourcesLabel: "Files",
+			Job:            Link{Label: "git-sync", URL: "https://gitlab.test/-/jobs/42"},
+			MergeRequest:   mergeRequest,
+		})
+
+		Expect(message.Text).To(HavePrefix("Git sync\nFiles: update: 1\n"))
+		Expect(message.Text).To(HaveSuffix("<https://gitlab.test/-/merge_requests/1|Sync !1>"))
+		Expect(message.Attachments[0].Blocks.BlockSet).To(HaveExactElements(
+			HaveField("Fields", HaveExactElements(HaveField("Text", "*Files*"), HaveField("Text", "update: 1"))),
+			HaveField("Elements.ElementSet", HaveExactElements(
+				HaveField("Text.Text", "git-sync"),
+				And(HaveField("Text.Text", mergeRequest.Label), HaveField("URL", mergeRequest.URL)),
+			)),
+		))
+	})
+
 	It("lists the changes of each action under a bold subhead in a code block", func() {
 		message := encode(Message{
 			Title:      "Plan",

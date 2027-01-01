@@ -1,6 +1,8 @@
 package slack
 
 import (
+	"cmp"
+
 	"github.com/urfave/cli/v3"
 )
 
@@ -13,6 +15,8 @@ const (
 // Options is what the Slack report flags are built onto.
 type Options struct {
 	Destination *Config
+	// what enabling the report posts, for a pipe that reports something other than a plan.
+	Usage string
 }
 
 func NewFlags(opts Options) []cli.Flag {
@@ -23,7 +27,10 @@ func NewFlags(opts Options) []cli.Flag {
 			Sources: cli.NewValueSourceChain(
 				cli.EnvVar("SLACK_REPORT_ENABLED"),
 			),
-			Usage:       "Update the Slack message with the deployment outcome and keep planned resources and apply attempts in its thread after a merge to the protected default branch. Requires GitLab API access. For child pipelines, pass CI_PARENT_PIPELINE_ID from the push pipeline's trigger job. Webhooks only post plan counts.",
+			Usage: cmp.Or(
+				opts.Usage,
+				"Update the Slack message with the deployment outcome and keep planned resources and apply attempts in its thread after a merge to the protected default branch. Requires GitLab API access. For child pipelines, pass CI_PARENT_PIPELINE_ID from the push pipeline's trigger job. Webhooks only post plan counts.",
+			),
 			Required:    false,
 			Value:       true,
 			Destination: &opts.Destination.Enabled,

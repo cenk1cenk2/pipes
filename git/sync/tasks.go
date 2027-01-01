@@ -2,10 +2,12 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -254,12 +256,11 @@ func publish(tl *TaskList) *Task {
 }
 
 // The merge requests merged into the commit of the pipeline only ever saw the sync of
-// their own branch, so each is told where the sync of the merged result went, in a
-// note of its own next to that report.
+// their own branch, so every output is told where the sync of the merged result went.
 func announce(tl *TaskList) *Task {
 	return tl.CreateTask("announce").
 		ShouldDisable(func(_ *Task) bool {
-			return P.Mode != ModePublish || !P.MergeRequestReport.Enabled || P.MergeRequestReport.ProjectId == ""
+			return P.Mode != ModePublish || !slices.ContainsFunc(outputs, output.Accepts)
 		}).
 		Set(func(ctx context.Context, t *Task) error {
 			mergeRequests, err := newMergeRequests(gitlab.MergeRequestConfig{
@@ -275,36 +276,20 @@ func announce(tl *TaskList) *Task {
 				return err
 			}
 
-			body, err := renderMerged()
-			if err != nil {
-				return err
+			if len(listed) == 0 {
+				t.Log.Debug("Skipping the announcement, since no merge request was merged into the commit.")
+
+				return nil
 			}
 
-			// a merged sync merge request is what brought the output in, and is not told
-			// about the sync it already is.
-			for _, mergeRequest := range listed {
-				if mergeRequest.SourceBranch == P.Branch {
-					continue
+			var errs []error
+			for _, output := range outputs {
+				if output.Accepts() {
+					errs = append(errs, output.Send(ctx, t, listed))
 				}
-
-				config := P.MergeRequestReport
-				config.MergeRequestIid = mergeRequest.IID
-				config.Identifier = gitlab.ResolveReportIdentifier(config.Identifier, P.ReportMetadata.JobName, P.Target.Project, P.Target.Branch) + ":merged"
-
-				notes, err := newNotes(config)
-				if err != nil {
-					return err
-				}
-
-				result, err := gitlab.NewReportNote(notes, config).Upsert(ctx, body)
-				if err != nil {
-					return err
-				}
-
-				t.Log.Info(fmt.Sprintf("Merged merge request note %s: %s!%d -> %d", result.Action(), config.ProjectId, mergeRequest.IID, result.NoteId))
 			}
 
-			return nil
+			return errors.Join(errs...)
 		})
 }
 
