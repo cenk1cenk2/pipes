@@ -10,6 +10,7 @@ import (
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/markdown"
 	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
+	"gitlab.kilic.dev/devops/pipes/internal/slack"
 )
 
 const (
@@ -55,6 +56,7 @@ type (
 		Project            Project
 		Refs               git.Refs
 		MergeRequestReport gitlab.MergeRequestReportConfig
+		SlackReport        slack.Config
 		ReportMetadata     iac.Metadata
 		Markdown           markdown.Config
 	}
@@ -79,10 +81,11 @@ var P = &Pipe{}
 var C = &Ctx{}
 
 // Dial only once a report or a merge request is actually written, and are swapped out
-// by the specs, which have no GitLab to talk to.
+// by the specs, which have neither GitLab nor Slack to talk to.
 var (
 	newNotes         gitlab.NotesFactory         = gitlab.NewNotes
 	newMergeRequests gitlab.MergeRequestsFactory = gitlab.NewMergeRequests
+	newSlack                                     = slack.NewAdapter
 )
 
 func New(p *Plumber) *TaskList {

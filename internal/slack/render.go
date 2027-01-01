@@ -1,6 +1,7 @@
 package slack
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -51,8 +52,10 @@ type Message struct {
 	Title   string
 	Context string
 	// the counts of the plan without their label, such as "create: 1, delete: 2".
-	Resources  string
-	Components string
+	Resources string
+	// names what Resources counts when it is not resources, such as "Files".
+	ResourcesLabel string
+	Components     string
 	// what there is to say of a plan without counts.
 	Note string
 	// the resources the plan changes by action, of which only the first names are shown,
@@ -63,6 +66,8 @@ type Message struct {
 	Pipeline Link
 	// the job that deploys the plan, a button after those of the pipeline and the job.
 	DeployJob Link
+	// the merge request that carries the changes, the last of the buttons.
+	MergeRequest Link
 	// whether the plan deletes or replaces anything.
 	Destructive bool
 	// whether the apply of the plan failed, which wins over Succeeded.
@@ -102,7 +107,7 @@ func (m Message) encode(channel string) ([]byte, error) {
 	}
 
 	groups, changes := m.changes()
-	resourceLabel, componentLabel := "Resources", "Components"
+	resourceLabel, componentLabel := cmp.Or(m.ResourcesLabel, "Resources"), "Components"
 	if m.Failed {
 		resourceLabel, componentLabel = "Planned resources", "Planned components"
 	}
@@ -154,6 +159,7 @@ func (m Message) encode(channel string) ([]byte, error) {
 		{id: "open_pipeline", link: m.Pipeline},
 		{id: "open_job", link: m.Job},
 		{id: "open_deploy_job", link: m.DeployJob},
+		{id: "open_merge_request", link: m.MergeRequest},
 	} {
 		markup := link(target.link.URL, target.link.Label)
 		if markup == "" {

@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"os/exec"
@@ -20,7 +21,9 @@ import (
 	"gitlab.kilic.dev/devops/pipes/internal/git"
 	"gitlab.kilic.dev/devops/pipes/internal/gitlab"
 	"gitlab.kilic.dev/devops/pipes/internal/report/iac"
+	"gitlab.kilic.dev/devops/pipes/internal/slack"
 	mockgitlab "gitlab.kilic.dev/devops/pipes/internal/test/mocks/gitlab"
+	mockslack "gitlab.kilic.dev/devops/pipes/internal/test/mocks/slack"
 )
 
 // runs every command for real and records it, with a hook to act on the remote
@@ -748,6 +751,177 @@ var _ = Describe("Git sync tasks", func() {
 				Expect(run(pipe(ModeReport))).To(Succeed())
 
 				Expect(commits).To(BeEmpty())
+			})
+
+			Describe("on Slack", func() {
+				var posted []slack.Message
+				var refused error
+
+				bot := slack.Config{Enabled: true, Token: "xoxb-1", Channel: "C1", PipelineSource: "push", RefProtected: true}
+				webhook := slack.Config{Enabled: true, WebhookUrl: "https://hooks.slack.test/services/secret", PipelineSource: "push", RefProtected: true}
+
+				BeforeEach(func() {
+					posted, refused = nil, nil
+					merged = []*clientgitlab.BasicMergeRequest{{
+						IID: 5, State: "merged", SourceBranch: "feature", TargetBranch: "main",
+						Title: "Add the workload", WebURL: "https://gitlab.test/-/merge_requests/5",
+					}}
+
+					previous := newSlack
+					newSlack = func(_ slack.Config) (slack.Adapter, error) {
+						adapter := mockslack.NewMockAdapter(GinkgoT())
+						adapter.EXPECT().
+							Send(mock.Anything, mock.Anything).
+							RunAndReturn(func(_ context.Context, message slack.Message) (string, error) {
+								posted = append(posted, message)
+
+								return "", refused
+							})
+
+						return adapter, nil
+					}
+					DeferCleanup(func() {
+						newSlack = previous
+					})
+				})
+
+				reporting := func(config slack.Config) Pipe {
+					p := pipe(ModePublish)
+					p.SlackReport = config
+
+					return p
+				}
+
+				DescribeTable(
+					"posts the files and the merge request the publish opened once, naming the files only with the bot",
+					func(config slack.Config, changes []slack.ChangeGroup) {
+						write(filepath.Join(source, "added.txt"), "secret content")
+
+						p := reporting(config)
+						p.SlackReport.ProjectUrl = "https://gitlab.test/group/project"
+						p.ReportMetadata.CommitShortSha = "abc"
+						p.ReportMetadata.JobUrl = "https://gitlab.test/-/jobs/1"
+						p.ReportMetadata.PipelineUrl = "https://gitlab.test/-/pipelines/42"
+
+						Expect(run(p)).To(Succeed())
+
+						Expect(posted).To(Equal([]slack.Message{{
+							Title:          "Git sync · group/project",
+							Context:        "Branch: main · Target: group/project@next · Commit: abc",
+							Resources:      "create: 1, update: 1, delete: 1",
+							ResourcesLabel: "Files",
+							Changes:        changes,
+							Links: []slack.Link{
+								{Label: "Repository", URL: "https://gitlab.test/group/project"},
+								{Label: "Merged !5 Add the workload", URL: "https://gitlab.test/-/merge_requests/5"},
+							},
+							Job:          slack.Link{Label: "generate", URL: "https://gitlab.test/-/jobs/1"},
+							Pipeline:     slack.Link{Label: "Pipeline", URL: "https://gitlab.test/-/pipelines/42"},
+							MergeRequest: slack.Link{Label: "Sync !1", URL: "https://gitlab.test/-/merge_requests/1"},
+							Destructive:  true,
+						}}))
+						Expect(commits).To(HaveLen(1))
+						Expect(bodies).To(HaveKey(int64(5)))
+					},
+					Entry("through a bot", bot, []slack.ChangeGroup{
+						{Action: "create", Names: []string{"out/added.txt"}},
+						{Action: "update", Names: []string{"out/kept.txt"}},
+						{Action: "delete", Names: []string{"out/removed.txt"}},
+					}),
+					Entry("through a webhook", webhook, nil),
+				)
+
+				It("counts a renamed file as an update of the name it ends up with", func() {
+					write(filepath.Join(source, "moved.txt"), "removed")
+
+					Expect(run(reporting(bot))).To(Succeed())
+
+					Expect(posted).To(ConsistOf(And(
+						HaveField("Changes", []slack.ChangeGroup{{Action: "update", Names: []string{"out/kept.txt", "out/moved.txt (moved from out/removed.txt)"}}}),
+						HaveField("Destructive", false),
+					)))
+				})
+
+				It("says there are no changes once the target already matches", func() {
+					write(filepath.Join(source, "kept.txt"), "kept")
+					write(filepath.Join(source, "removed.txt"), "removed")
+
+					Expect(run(reporting(bot))).To(Succeed())
+
+					Expect(posted).To(ConsistOf(And(
+						HaveField("Note", "No changes."), HaveField("Resources", ""), HaveField("MergeRequest", slack.Link{}),
+					)))
+				})
+
+				Describe("once the sync merge request was merged", func() {
+					BeforeEach(func() {
+						merged[0].SourceBranch = "sync/group-project-generate"
+						merged[0].Title = "chore: sync generated files"
+					})
+
+					It("posts that the sync is merged without a note on the merge request", func() {
+						write(filepath.Join(source, "kept.txt"), "kept")
+						write(filepath.Join(source, "removed.txt"), "removed")
+
+						Expect(run(reporting(bot))).To(Succeed())
+
+						Expect(posted).To(ConsistOf(And(
+							HaveField("Title", "Git sync merged · group/project"),
+							HaveField("Succeeded", true),
+							HaveField("Links", []slack.Link{{Label: "Merged !5 chore: sync generated files", URL: "https://gitlab.test/-/merge_requests/5"}}),
+						)))
+						Expect(bodies).To(BeEmpty())
+					})
+
+					It("posts the next sync instead while the output still changes", func() {
+						Expect(run(reporting(bot))).To(Succeed())
+
+						Expect(posted).To(ConsistOf(And(
+							HaveField("Title", "Git sync · group/project"),
+							HaveField("Succeeded", false),
+							HaveField("MergeRequest.Label", "Sync !1"),
+						)))
+					})
+				})
+
+				It("posts without the GitLab notes", func() {
+					p := reporting(bot)
+					p.MergeRequestReport.Enabled = false
+
+					Expect(run(p)).To(Succeed())
+
+					Expect(posted).To(HaveLen(1))
+					Expect(bodies).To(BeEmpty())
+				})
+
+				It("keeps the publish when Slack refuses the message", func() {
+					refused = errors.New("slack is down")
+
+					Expect(run(reporting(bot))).To(Succeed())
+
+					Expect(created).To(HaveLen(1))
+					Expect(bodies).To(HaveKey(int64(5)))
+				})
+
+				DescribeTable(
+					"stays silent",
+					func(change func(p *Pipe)) {
+						p := reporting(bot)
+						change(&p)
+
+						Expect(run(p)).To(Succeed())
+
+						Expect(posted).To(BeEmpty())
+					},
+					Entry("in report mode", func(p *Pipe) { p.Mode = ModeReport }),
+					Entry("turned off", func(p *Pipe) { p.SlackReport.Enabled = false }),
+					Entry("without a channel", func(p *Pipe) { p.SlackReport.Channel = "" }),
+					Entry("on an unprotected branch", func(p *Pipe) { p.SlackReport.RefProtected = false }),
+					Entry("in a scheduled pipeline", func(p *Pipe) { p.SlackReport.PipelineSource = "schedule" }),
+					Entry("on another branch", func(p *Pipe) { p.Refs.Branch = "feature" }),
+					Entry("without a GitLab token", func(p *Pipe) { p.MergeRequestReport.Token = "" }),
+					Entry("without a merged merge request", func(_ *Pipe) { merged = nil }),
+				)
 			})
 		})
 
