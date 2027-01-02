@@ -4,7 +4,7 @@ ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 
 # renovate: datasource=github-releases depName=jdx/mise
-ARG MISE_VERSION=v2027.1.0
+ARG MISE_VERSION=v2027.1.1
 
 ARG BUILDOS
 ARG BUILDARCH
